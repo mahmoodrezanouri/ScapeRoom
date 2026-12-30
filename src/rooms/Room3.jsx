@@ -1,95 +1,88 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ROOMS } from '../../shared/content.js';
 import { faDigits } from '../lib/format.js';
-import RoomScene from './Scene.jsx';
+import { Modal } from '../components/ui.jsx';
+import SoundButton from '../components/SoundButton.jsx';
+import Room3D from '../three/Room3D.jsx';
 
 const ROOM = ROOMS[3];
 
-function MiniRule() {
-  return (
-    <div className="plus-diagram" aria-hidden="true">
-      <span className="dim" />
-      <span className="hot">✕</span>
-      <span className="dim" />
-      <span className="hot">✕</span>
-      <span className="hot center">✕</span>
-      <span className="hot">✕</span>
-      <span className="dim" />
-      <span className="hot">✕</span>
-      <span className="dim" />
-    </div>
-  );
-}
-
 export default function Room3({ team, send }) {
+  const [showHelp, setShowHelp] = useState(false);
+  const apiRef = useRef(null);
+
+  const clickLamp = useCallback(
+    (i) => {
+      send({ type: 'room3:click', index: i });
+    },
+    [send]
+  );
+
+  const onAction = useCallback(
+    (type, payload) => {
+      if (type === 'lamp') clickLamp(payload);
+    },
+    [clickLamp]
+  );
+
+  useEffect(() => {
+    window.__eh3 = { click: clickLamp };
+    return () => {
+      delete window.__eh3;
+    };
+  }, [clickLamp]);
+
   const { lights, clicks } = team.run.room3;
   const litCount = lights.filter(Boolean).length;
-  const litRatio = (litCount / 9).toFixed(3);
 
   return (
-    <RoomScene
-      room={3}
-      icon={ROOM.icon}
-      name={ROOM.name}
-      goal={ROOM.goal}
-      intro={ROOM.intro}
-      img="/rooms/room3.jpg"
-      seed={3}
-      dust={26}
-      vars={{ '--lit': litRatio }}
-    >
-      <div className="r3-stage">
-        <section className="lamp-stage" aria-label="چراغ‌های دیواری اتاق نور">
-          <div className="lamp-wall">
-            <div className="lamp-wall-head">
-              <span aria-hidden="true">💡</span>
-              <span>چراغ‌های دیواری</span>
-              <span className="lamp-wall-count">
-                {faDigits(litCount)} از {faDigits(9)} روشن
-              </span>
+    <div className="r3d-room">
+      <Room3D room={3} state={{ lights, clicks }} onAction={onAction} frozen={showHelp} apiRef={apiRef}>
+        <div className="r3d-hud-top">
+          <div className="r3d-room-badge">
+            <span className="r3d-room-icon" aria-hidden="true">{ROOM.icon}</span>
+            <div>
+              <div className="r3d-room-step">اتاق {faDigits(3)} از {faDigits(4)}</div>
+              <strong className="r3d-room-name">{ROOM.name}</strong>
             </div>
-            <div className="lamp-grid" role="group" aria-label="شبکهٔ ۳ در ۳ چراغ‌ها">
-              {lights.map((on, i) => (
-                <button
-                  key={i}
-                  type="button"
-                  className={`lamp ${on ? 'on' : 'off'}`}
-                  aria-pressed={on}
-                  aria-label={`چراغ ${faDigits(i + 1)} — ${on ? 'روشن' : 'خاموش'}`}
-                  onClick={() => send({ type: 'room3:click', index: i })}
-                >
-                  <span className="lamp-bulb" aria-hidden="true" />
-                  <span className="lamp-index" aria-hidden="true">
-                    {faDigits(i + 1)}
-                  </span>
-                </button>
-              ))}
-            </div>
-            <div className="lamp-wall-foot" aria-hidden="true" />
           </div>
-          <div className="lamp-readout">
-            <span>
-              💡 چراغ‌های روشن: <strong>{faDigits(litCount)}</strong>
-            </span>
-            <span>
-              🖱️ تعداد کلیک‌ها: <strong>{faDigits(clicks)}</strong>
-            </span>
+          <div className="r3d-hud-actions">
+            <SoundButton room={3} />
+            <button type="button" className="hud-btn" onClick={() => setShowHelp(true)}>
+              ❔ راهنما
+            </button>
           </div>
-        </section>
+        </div>
 
-        <section className="room3-side">
-          <div className="rule-card rule-board">
-            <h3 className="section-title">⚙️ قانون چراغ‌ها</h3>
-            <MiniRule />
-            <p>
-              با لمس هر خانه، خودش و خانه‌های بالا، پایین، چپ و راستش (در صورت وجود) هم‌زمان تغییر حالت
-              می‌دهند. هدف: خاموش کردن همهٔ چراغ‌ها.
-            </p>
+        <div className="r3d-hud-chips">
+          <span className="hud-chip">
+            💡 چراغ‌های روشن: <strong>{faDigits(litCount)}</strong> از {faDigits(9)}
+          </span>
+          <span className="hud-chip">
+            🖱️ کلیک‌ها: <strong>{faDigits(clicks)}</strong>
+          </span>
+          <span className="hud-chip chip-hint">چراغ‌ها روی دیوار پشتی‌اند — همه را خاموش کن</span>
+        </div>
+      </Room3D>
+
+      {showHelp && (
+        <Modal
+          onClose={() => setShowHelp(false)}
+          title="چطور از اتاق فرار کنم؟"
+          icon="🧭"
+          footer={
+            <button type="button" className="btn primary" onClick={() => setShowHelp(false)}>
+              فهمیدم
+            </button>
+          }
+        >
+          <div className="help-list">
+            <p>💡 با لمس هر چراغ روی دیوار، خودش و چراغ‌های بالا، پایین، چپ و راستش هم‌زمان تغییر حالت می‌دهند.</p>
+            <p>🌑 روشنایی اتاق واقعاً به چراغ‌های روشن بستگی دارد؛ هدف: خاموش کردن همهٔ چراغ‌ها.</p>
+            <p className="muted">🎯 {ROOM.goal} — {ROOM.hint}</p>
           </div>
-          <div className="hint-box">
-            <strong>💡 راهنما:</strong> {ROOM.hint}
-          </div>
-        </section>
-      </div>
-    </RoomScene>
+        </Modal>
+      )}
+    </div>
   );
 }

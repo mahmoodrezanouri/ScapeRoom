@@ -1,23 +1,19 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ROOMS, ROOM4_BUTTON_ORDER, ROOM4_ELEMENTS, ROOM4_POEM } from '../../shared/content.js';
 import { faDigits } from '../lib/format.js';
-import RoomScene from './Scene.jsx';
+import { Modal } from '../components/ui.jsx';
+import SoundButton from '../components/SoundButton.jsx';
+import Room3D from '../three/Room3D.jsx';
 
 const ROOM = ROOMS[4];
 const BY_ID = Object.fromEntries(ROOM4_ELEMENTS.map((e) => [e.id, e]));
 
 export default function Room4({ team, send, lastEvent }) {
   const [shake, setShake] = useState(false);
-  const [flash, setFlash] = useState(null);
+  const [showPoem, setShowPoem] = useState(false);
+  const [showHelp, setShowHelp] = useState(false);
+  const apiRef = useRef(null);
   const seenEvent = useRef(lastEvent?.id ?? 0);
-  const timers = useRef([]);
-
-  useEffect(
-    () => () => {
-      timers.current.forEach(clearTimeout);
-    },
-    []
-  );
 
   useEffect(() => {
     const ev = lastEvent;
@@ -25,110 +21,134 @@ export default function Room4({ team, send, lastEvent }) {
     seenEvent.current = ev.id;
     if (ev.kind === 'r4-wrong') {
       setShake(true);
-      setFlash('bad');
-      timers.current.push(setTimeout(() => setShake(false), 650));
-      timers.current.push(setTimeout(() => setFlash(null), 950));
+      setTimeout(() => setShake(false), 650);
+      apiRef.current?.shake(2);
     }
   }, [lastEvent]);
+
+  const press = useCallback(
+    (id) => {
+      if ((team.run.room4.progress || []).includes(id)) return;
+      send({ type: 'room4:press', symbol: id });
+    },
+    [send, team]
+  );
+
+  const clear = useCallback(() => {
+    send({ type: 'room4:clear' });
+  }, [send]);
+
+  const openPoem = useCallback(() => {
+    apiRef.current?.unlock();
+    setShowPoem(true);
+  }, []);
+
+  const onAction = useCallback(
+    (type, payload) => {
+      if (type === 'element') press(payload);
+      else if (type === 'poem') openPoem();
+    },
+    [press, openPoem]
+  );
+
+  useEffect(() => {
+    window.__eh4 = { press, clear, openPoem };
+    return () => {
+      delete window.__eh4;
+    };
+  }, [press, clear, openPoem]);
 
   const { progress, attempts } = team.run.room4;
 
   return (
-    <RoomScene
-      room={4}
-      icon={ROOM.icon}
-      name={ROOM.name}
-      goal={ROOM.goal}
-      intro={ROOM.intro}
-      img="/rooms/room4.jpg"
-      seed={4}
-      dust={16}
-      className={flash === 'bad' ? 'flash-bad' : ''}
-    >
-      <div className="r4-stage">
-        <section className={`r4-door-wrap exit-door-wrap ${shake ? 'shake' : ''}`} aria-label="دروازهٔ خروج">
-          <div className="exit-door">
-            <span className="exit-door-runes" aria-hidden="true">
-              ✦ ✦ ✦
-            </span>
-            <div className="exit-sign">🚪 خروج</div>
-            <div className="exit-slots">
-              {Array.from({ length: 5 }).map((_, i) => {
-                const id = progress[i];
-                const isNewest = id && i === progress.length - 1;
-                return (
-                  <div key={i} className={`exit-slot ${id ? 'filled' : ''} ${isNewest ? 'newest' : ''}`}>
-                    {id ? (
-                      <span aria-label={BY_ID[id].name}>{BY_ID[id].icon}</span>
-                    ) : (
-                      <span className="slot-num">{faDigits(i + 1)}</span>
-                    )}
-                  </div>
-                );
-              })}
+    <div className={`r3d-room ${shake ? 'flash-bad-3d' : ''}`}>
+      <Room3D room={4} state={{ progress, attempts }} onAction={onAction} frozen={showPoem || showHelp} apiRef={apiRef}>
+        <div className="r3d-hud-top">
+          <div className="r3d-room-badge">
+            <span className="r3d-room-icon" aria-hidden="true">{ROOM.icon}</span>
+            <div>
+              <div className="r3d-room-step">اتاق {faDigits(4)} از {faDigits(4)}</div>
+              <strong className="r3d-room-name">{ROOM.name}</strong>
             </div>
-            <span className="door-knob" aria-hidden="true" />
-            <span className="exit-door-glow" aria-hidden="true" />
           </div>
+          <div className="r3d-hud-actions">
+            <SoundButton room={4} />
+            <button type="button" className="hud-btn" onClick={openPoem}>
+              📜 شعر
+            </button>
+            <button
+              type="button"
+              className="hud-btn"
+              disabled={progress.length === 0}
+              onClick={clear}
+              title="پاک کردن انتخاب‌ها"
+            >
+              ↺ پاک‌کردن
+            </button>
+            <button type="button" className="hud-btn" onClick={() => setShowHelp(true)}>
+              ❔ راهنما
+            </button>
+          </div>
+        </div>
 
-          <div className="progress-caption">
-            {progress.length === 0
-              ? 'هنوز نشانی لمس نشده است.'
-              : `${progress.map((id) => BY_ID[id].name).join(' ← ')}`}
-          </div>
-          {attempts > 0 && (
-            <div className="attempts-note">تلاش‌های ناموفق: {faDigits(attempts)}</div>
+        <div className="r3d-hud-chips">
+          {progress.length > 0 && (
+            <span className="hud-chip">
+              {progress.map((id) => BY_ID[id].name).join(' ← ')}
+            </span>
           )}
-        </section>
+          {attempts > 0 && (
+            <span className="hud-chip">تلاش‌های ناموفق: {faDigits(attempts)}</span>
+          )}
+          <span className="hud-chip chip-hint">
+            ✋ پنج نشان روی سکوهای سنگی جلوی در را به ترتیب شعر لمس کن
+          </span>
+        </div>
+      </Room3D>
 
-        <section className="room4-side r4-side">
-          <div className="poem-card paper-sheet r4-poem">
-            <span className="paper-tape" aria-hidden="true" />
-            <h3 className="section-title">📜 شعر روی در</h3>
+      {showPoem && (
+        <Modal
+          onClose={() => setShowPoem(false)}
+          title="شعر روی در"
+          icon="📜"
+          footer={
+            <button type="button" className="btn primary" onClick={() => setShowPoem(false)}>
+              فهمیدم، بستن
+            </button>
+          }
+        >
+          <div className="poem-card poem-in-modal">
             {ROOM4_POEM.map((line, i) => (
               <p key={i} className="poem-line">
                 {line}
               </p>
             ))}
           </div>
-
-          <div className="element-pad card">
-            <h3 className="section-title">✋ نشان‌ها را به ترتیب لمس کن</h3>
-            <div className="element-grid">
-              {ROOM4_BUTTON_ORDER.map((id) => {
-                const el = BY_ID[id];
-                const used = progress.includes(id);
-                return (
-                  <button
-                    key={id}
-                    type="button"
-                    className={`element-btn ${used ? 'used' : ''}`}
-                    disabled={used}
-                    onClick={() => send({ type: 'room4:press', symbol: id })}
-                  >
-                    <span className="element-icon" aria-hidden="true">
-                      {el.icon}
-                    </span>
-                    <span className="element-name">{el.name}</span>
-                  </button>
-                );
-              })}
-            </div>
-            <button
-              type="button"
-              className="btn ghost small"
-              disabled={progress.length === 0}
-              onClick={() => send({ type: 'room4:clear' })}
-            >
-              ↺ پاک کردن انتخاب‌ها
-            </button>
-          </div>
-
           <div className="hint-box">
             <strong>💡 راهنما:</strong> {ROOM.hint}
           </div>
-        </section>
-      </div>
-    </RoomScene>
+        </Modal>
+      )}
+
+      {showHelp && (
+        <Modal
+          onClose={() => setShowHelp(false)}
+          title="چطور از خانه فرار کنم؟"
+          icon="🧭"
+          footer={
+            <button type="button" className="btn primary" onClick={() => setShowHelp(false)}>
+              فهمیدم
+            </button>
+          }
+        >
+          <div className="help-list">
+            <p>📜 روی <strong>طومار روی رحل</strong> سمت راست اتاق کلیک کن تا شعر را بخوانی.</p>
+            <p>✋ <strong>نشان‌های سنگی</strong> جلوی در را به همان ترتیبی که شعر می‌گوید لمس کن؛ جای هر نشان روی در پر می‌شود.</p>
+            <p>↺ هر لمس اشتباه همه‌چیز را از اول شروع می‌کند؛ دکمهٔ «پاک‌کردن» بالا هم همین کار را می‌کند.</p>
+            <p className="muted">🎯 {ROOM.goal}</p>
+          </div>
+        </Modal>
+      )}
+    </div>
   );
 }

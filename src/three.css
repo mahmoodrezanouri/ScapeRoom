@@ -1,0 +1,492 @@
+/* ═══════════════════════════════════════════════════════════════════════
+   صحنهٔ سه‌بعدی: بوم، HUD، اهرم لمسی، هدف‌گیری
+   ═══════════════════════════════════════════════════════════════════════ */
+
+.r3d-room {
+  position: relative;
+}
+
+.r3d-wrap {
+  position: relative;
+  width: 100%;
+  height: clamp(440px, 72vh, 860px);
+  border-radius: 22px;
+  overflow: hidden;
+  border: 1px solid rgba(245, 185, 66, 0.32);
+  background:
+    radial-gradient(120% 90% at 50% 0%, rgba(30, 22, 14, 0.5), transparent 60%),
+    #05070c;
+  box-shadow:
+    0 28px 70px rgba(0, 0, 0, 0.6),
+    0 0 0 1px rgba(0, 0, 0, 0.5);
+  isolation: isolate;
+  touch-action: none;
+}
+
+.r3d-mount {
+  position: absolute;
+  inset: 0;
+}
+
+.r3d-canvas {
+  display: block;
+  width: 100% !important;
+  height: 100% !important;
+}
+
+.r3d-loading {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: var(--muted);
+  font-size: 0.95rem;
+  background: #05070c;
+  z-index: 2;
+}
+
+.r3d-fadein {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  pointer-events: none;
+  background: #05070c;
+  animation: r3dFade 0.7s ease forwards;
+}
+
+@keyframes r3dFade {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+.flash-bad-3d .r3d-fadein {
+  background: rgba(180, 30, 30, 0.28);
+  animation: r3dFlash 0.9s ease forwards;
+}
+
+@keyframes r3dFlash {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+/* ── نشانگر مرکز ── */
+
+.r3d-crosshair {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  z-index: 6;
+  width: 14px;
+  height: 14px;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  border: 2px solid rgba(255, 220, 150, 0.9);
+  border-radius: 50%;
+  box-shadow:
+    0 0 8px rgba(245, 185, 66, 0.6),
+    inset 0 0 4px rgba(245, 185, 66, 0.4);
+}
+
+.r3d-crosshair::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 2px;
+  height: 2px;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  background: #ffd98a;
+}
+
+/* ── پیام هدف‌گیری ── */
+
+.r3d-prompt {
+  position: absolute;
+  left: 50%;
+  top: 54%;
+  transform: translateX(-50%);
+  z-index: 6;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 18px;
+  border-radius: 999px;
+  background: rgba(8, 10, 16, 0.82);
+  border: 1px solid rgba(245, 185, 66, 0.55);
+  color: #ffe6b0;
+  font-size: 0.92rem;
+  font-weight: 800;
+  white-space: nowrap;
+  pointer-events: none;
+  backdrop-filter: blur(6px);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+}
+
+.r3d-prompt .r3d-prompt-key {
+  padding: 1px 8px;
+  border-radius: 8px;
+  background: rgba(245, 185, 66, 0.18);
+  border: 1px solid rgba(245, 185, 66, 0.4);
+  color: #ffd98a;
+  font-size: 0.74rem;
+}
+
+.r3d-prompt-bottom {
+  top: auto;
+  bottom: 74px;
+}
+
+/* ── HUD بالا ── */
+
+.r3d-hud-top {
+  position: absolute;
+  top: 12px;
+  left: 14px;
+  right: 14px;
+  z-index: 7;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  pointer-events: none;
+}
+
+.r3d-room-badge {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 9px 14px;
+  border-radius: 16px;
+  background: rgba(6, 8, 14, 0.74);
+  border: 1px solid rgba(245, 185, 66, 0.28);
+  backdrop-filter: blur(8px);
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.45);
+}
+
+.r3d-room-icon {
+  font-size: 1.5rem;
+  line-height: 1;
+}
+
+.r3d-room-step {
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: var(--amber);
+  line-height: 1.4;
+}
+
+.r3d-room-name {
+  display: block;
+  font-size: 1.05rem;
+  font-weight: 900;
+  color: #fff3dd;
+  line-height: 1.4;
+  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.8);
+}
+
+.r3d-hud-actions {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  pointer-events: auto;
+}
+
+.hud-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 12px;
+  border-radius: 999px;
+  background: rgba(6, 8, 14, 0.74);
+  border: 1px solid rgba(245, 185, 66, 0.3);
+  color: #efe2c8;
+  font-size: 0.78rem;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+  backdrop-filter: blur(8px);
+  transition:
+    background 0.2s ease,
+    border-color 0.2s ease,
+    color 0.2s ease;
+}
+
+.hud-btn:hover:not(:disabled) {
+  background: rgba(34, 24, 12, 0.85);
+  border-color: rgba(255, 209, 113, 0.7);
+  color: #ffe6b0;
+}
+
+.hud-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.hud-btn.is-on {
+  color: #ffe1a1;
+  border-color: rgba(245, 185, 66, 0.7);
+  box-shadow: 0 0 18px -6px rgba(245, 185, 66, 0.6);
+}
+
+.sound-eq {
+  display: none;
+  align-items: flex-end;
+  gap: 2px;
+  height: 11px;
+}
+
+.sound-btn.is-on .sound-eq {
+  display: inline-flex;
+}
+
+.sound-eq i {
+  width: 2px;
+  border-radius: 2px;
+  background: currentColor;
+}
+
+.sound-eq i:nth-child(1) {
+  height: 7px;
+}
+
+.sound-eq i:nth-child(2) {
+  height: 4px;
+}
+
+.sound-eq i:nth-child(3) {
+  height: 8px;
+}
+
+.sound-btn.is-on .sound-eq i {
+  animation: eqBar 0.8s ease-in-out infinite alternate;
+}
+
+.sound-btn.is-on .sound-eq i:nth-child(2) {
+  animation-delay: 0.22s;
+}
+
+.sound-btn.is-on .sound-eq i:nth-child(3) {
+  animation-delay: 0.44s;
+}
+
+@keyframes eqBar {
+  from {
+    transform: scaleY(0.4);
+  }
+  to {
+    transform: scaleY(1);
+  }
+}
+
+/* ── چیپ‌های پایین ── */
+
+.r3d-hud-chips {
+  position: absolute;
+  bottom: 12px;
+  left: 14px;
+  right: 14px;
+  z-index: 7;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  align-items: center;
+  pointer-events: none;
+}
+
+.hud-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: rgba(6, 8, 14, 0.72);
+  border: 1px solid rgba(148, 163, 255, 0.22);
+  color: #e6dcC2;
+  font-size: 0.78rem;
+  font-weight: 700;
+  backdrop-filter: blur(6px);
+}
+
+.hud-chip strong {
+  color: #ffd98a;
+  font-variant-numeric: tabular-nums;
+}
+
+.hud-chip.chip-warn {
+  border-color: rgba(248, 113, 113, 0.6);
+  color: #ffb4a8;
+}
+
+.hud-chip.chip-hint {
+  border-color: rgba(245, 185, 66, 0.3);
+  color: #d8cba8;
+}
+
+/* ── اهرم لمسی ── */
+
+.r3d-joystick {
+  position: absolute;
+  left: 18px;
+  bottom: 54px;
+  z-index: 8;
+  width: 124px;
+  height: 124px;
+  border-radius: 50%;
+  background: rgba(8, 10, 16, 0.4);
+  border: 2px solid rgba(245, 185, 66, 0.35);
+  backdrop-filter: blur(4px);
+  touch-action: none;
+}
+
+.r3d-joystick-knob {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 52px;
+  height: 52px;
+  margin: -26px 0 0 -26px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, rgba(255, 226, 160, 0.85), rgba(90, 60, 20, 0.9));
+  border: 2px solid rgba(255, 220, 150, 0.7);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.5);
+  pointer-events: none;
+}
+
+/* ── راهنمای اولیه ── */
+
+.r3d-hint-toast {
+  position: absolute;
+  top: 74px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 7;
+  max-width: min(92%, 560px);
+  padding: 9px 18px;
+  border-radius: 999px;
+  background: rgba(8, 10, 16, 0.85);
+  border: 1px solid rgba(245, 185, 66, 0.4);
+  color: #f0e4c8;
+  font-size: 0.8rem;
+  font-weight: 700;
+  text-align: center;
+  backdrop-filter: blur(8px);
+  animation: hintToastIn 0.4s ease, hintToastOut 0.6s ease 6.2s forwards;
+  pointer-events: none;
+}
+
+@keyframes hintToastIn {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -8px);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+}
+
+@keyframes hintToastOut {
+  to {
+    opacity: 0;
+  }
+}
+
+/* ── مودال‌های روم ── */
+
+.help-list p {
+  margin-bottom: 10px;
+  line-height: 2;
+}
+
+.modal-clues {
+  margin-bottom: 12px;
+}
+
+.poem-in-modal {
+  padding: 4px 0;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  margin-bottom: 12px;
+}
+
+/* ── واکنش‌گرا ── */
+
+@media (max-width: 640px) {
+  .r3d-wrap {
+    height: clamp(400px, 62vh, 640px);
+    border-radius: 18px;
+  }
+
+  .r3d-room-icon {
+    font-size: 1.25rem;
+  }
+
+  .r3d-room-name {
+    font-size: 0.92rem;
+  }
+
+  .r3d-room-step {
+    font-size: 0.64rem;
+  }
+
+  .r3d-hud-top {
+    top: 8px;
+    left: 8px;
+    right: 8px;
+  }
+
+  .hud-btn {
+    padding: 6px 9px;
+    font-size: 0.7rem;
+  }
+
+  .r3d-hud-chips {
+    bottom: 8px;
+    left: 8px;
+    right: 8px;
+  }
+
+  .hud-chip {
+    font-size: 0.7rem;
+    padding: 5px 10px;
+  }
+
+  .hud-chip.chip-hint {
+    display: none;
+  }
+
+  .r3d-joystick {
+    left: 12px;
+    bottom: 46px;
+    width: 108px;
+    height: 108px;
+  }
+
+  .r3d-prompt-bottom {
+    bottom: 52px;
+  }
+
+  .r3d-hint-toast {
+    top: 62px;
+    font-size: 0.72rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .r3d-fadein,
+  .r3d-hint-toast {
+    animation-duration: 0.01ms !important;
+  }
+}

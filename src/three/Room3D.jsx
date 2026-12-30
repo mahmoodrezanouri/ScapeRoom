@@ -1,0 +1,556 @@
+// موتور سه‌بعدی: دوربین اول‌شخص، حرکت، برخورد، هدف‌گیری اشیا و HUD
+import { useEffect, useRef, useState } from 'react';
+import * as THREE from 'three';
+import { buildRoom1 } from './builders/room1.js';
+import { buildRoom2 } from './builders/room2.js';
+import { buildRoom3 } from './builders/room3.js';
+import { buildRoom4 } from './builders/room4.js';
+
+const BUILDERS = { 1: buildRoom1, 2: buildRoom2, 3: buildRoom3, 4: buildRoom4 };
+const PLAYER_H = 1.58;
+const PLAYER_R = 0.34;
+const SPEED = 3.1;
+
+export default function Room3D({ room, state, onAction, frozen = false, apiRef, children }) {
+  const mountRef = useRef(null);
+  const wrapRef = useRef(null);
+  const stateRef = useRef(state);
+  const frozenRef = useRef(frozen);
+  const actionRef = useRef(onAction);
+  const [hoverLabel, setHoverLabel] = useState('');
+  const [locked, setLocked] = useState(false);
+  const [ready, setReady] = useState(false);
+  const [isTouch, setIsTouch] = useState(false);
+  const [hintVisible, setHintVisible] = useState(true);
+  const [moved, setMoved] = useState(false);
+  const [webglError, setWebglError] = useState(false);
+
+  stateRef.current = state;
+  frozenRef.current = frozen;
+  actionRef.current = onAction;
+
+  useEffect(() => {
+    setIsTouch(window.matchMedia('(hover: none) and (pointer: coarse)').matches);
+  }, []);
+
+  useEffect(() => {
+    const mount = mountRef.current;
+    if (!mount) return undefined;
+
+    let disposed = false;
+    let renderer = null;
+    let raf = 0;
+    const cleanups = [];
+
+    const init = async () => {
+      try {
+        await Promise.race([document.fonts?.ready, new Promise((r) => setTimeout(r, 1600))]);
+      } catch {
+        // ignore
+      }
+      if (disposed) return;
+
+      renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      renderer.setSize(mount.clientWidth || 800, mount.clientHeight || 500);
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 1.12;
+      mount.appendChild(renderer.domElement);
+      renderer.domElement.className = 'r3d-canvas';
+
+      const scene = new THREE.Scene();
+      const camera = new THREE.PerspectiveCamera(72, 1, 0.05, 60);
+      camera.rotation.order = 'YXZ';
+
+      const builder = BUILDERS[room]?.();
+      if (!builder) return;
+      scene.add(builder.group);
+      if (builder.fog) scene.fog = builder.fog;
+
+      const ambient = new THREE.AmbientLight(builder.ambient?.color ?? 0x888888, builder.ambient?.intensity ?? 0.3);
+      scene.add(ambient);
+      const hemi = new THREE.HemisphereLight(builder.hemi?.sky ?? 0x444444, builder.hemi?.ground ?? 0x111111, builder.hemi?.intensity ?? 0.3);
+      scene.add(hemi);
+
+      const spawn = builder.spawn || { pos: [0, 0], yaw: 0 };
+      const player = {
+        x: spawn.pos[0],
+        z: spawn.pos[1],
+        yaw: spawn.yaw,
+        pitch: 0,
+      };
+      camera.position.set(player.x, PLAYER_H, player.z);
+      camera.rotation.set(0, player.yaw, 0);
+
+      /* ── ورودی‌ها ── */
+      const keys = new Set();
+      const moveInput = { x: 0, y: 0 };
+      let joyActive = false;
+      const look = { dx: 0, dy: 0 };
+      let lockedNow = false;
+      let shakePower = 0;
+      let bobT = 0;
+      const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+      const onKeyDown = (e) => {
+        if (frozenRef.current) return;
+        keys.add(e.code);
+        if (e.code === 'KeyE' && hovered) {
+          act(hovered);
+        }
+      };
+      const onKeyUp = (e) => keys.delete(e.code);
+      window.addEventListener('keydown', onKeyDown);
+      window.addEventListener('keyup', onKeyUp);
+      cleanups.push(() => {
+        window.removeEventListener('keydown', onKeyDown);
+        window.removeEventListener('keyup', onKeyUp);
+      });
+
+      /* ── اشاره‌گر ── */
+      const raycaster = new THREE.Raycaster();
+      const centerNdc = new THREE.Vector2(0, 0);
+      let hovered = null;
+      let hoverMeshCursor = false;
+
+      const setHover = (h) => {
+        if (hovered === h) return;
+        hovered = h;
+        setHoverLabel(h ? h.label : '');
+        hoverMeshCursor = Boolean(h);
+        if (!lockedNow) {
+          renderer.domElement.style.cursor = hoverMeshCursor ? 'pointer' : 'grab';
+        }
+      };
+
+      const raycastAt = (ndc) => {
+        raycaster.setFromCamera(ndc, camera);
+        const hits = raycaster.intersectObject(builder.group, true);
+        for (const hit of hits) {
+          let o = hit.object;
+          while (o) {
+            const hs = builder.hotspots.find((h) => h.object === o);
+            if (hs) {
+              if (hs.maxDist && hit.distance > hs.maxDist) return null;
+              return hs;
+            }
+            o = o.parent;
+          }
+        }
+        return null;
+      };
+
+      const act = (hs) => {
+        if (!hs || frozenRef.current) return;
+        const fn = actionRef.current;
+        if (typeof fn === 'function') fn(hs.type, hs.payload, hs.id);
+        setMoved(true);
+      };
+
+      const updateHoverFromCenter = () => setHover(lockedNow ? raycastAt(centerNdc) : null);
+
+      /* ── ماوس ── */
+      let dragging = false;
+      let lastX = 0;
+      let lastY = 0;
+      let downX = 0;
+      let downY = 0;
+      let downT = 0;
+      let movedWhileDown = false;
+
+      const onCanvasMouseDown = (e) => {
+        if (frozenRef.current) return;
+        if (e.button !== 0) return;
+        dragging = true;
+        movedWhileDown = false;
+        lastX = downX = e.clientX;
+        lastY = downY = e.clientY;
+        downT = performance.now();
+        if (lockedNow) act(hovered);
+      };
+      const onCanvasMouseMove = (e) => {
+        if (frozenRef.current) return;
+        if (lockedNow) {
+          look.dx += e.movementX || 0;
+          look.dy += e.movementY || 0;
+          return;
+        }
+        const rect = renderer.domElement.getBoundingClientRect();
+        const ndc = new THREE.Vector2(
+          ((e.clientX - rect.left) / rect.width) * 2 - 1,
+          -((e.clientY - rect.top) / rect.height) * 2 + 1
+        );
+        setHover(raycastAt(ndc));
+        if (dragging) {
+          const dx = e.clientX - lastX;
+          const dy = e.clientY - lastY;
+          if (Math.abs(e.clientX - downX) + Math.abs(e.clientY - downY) > 6) movedWhileDown = true;
+          look.dx += dx;
+          look.dy += dy;
+          lastX = e.clientX;
+          lastY = e.clientY;
+        }
+      };
+      const onCanvasMouseUp = (e) => {
+        if (e.button !== 0) return;
+        const wasDragging = dragging;
+        dragging = false;
+        if (frozenRef.current || lockedNow) return;
+        const quick = performance.now() - downT < 400 && !movedWhileDown;
+        if (!wasDragging || !quick) return;
+        if (hovered) {
+          act(hovered);
+        } else {
+          renderer.domElement.requestPointerLock?.();
+        }
+      };
+      const onPointerLockChange = () => {
+        lockedNow = document.pointerLockElement === renderer.domElement;
+        setLocked(lockedNow);
+        if (lockedNow) renderer.domElement.style.cursor = 'none';
+        else renderer.domElement.style.cursor = hoverMeshCursor ? 'pointer' : 'grab';
+      };
+      const onCanvasContext = (e) => e.preventDefault();
+
+      const cnv = renderer.domElement;
+      cnv.addEventListener('mousedown', onCanvasMouseDown);
+      cnv.addEventListener('mousemove', onCanvasMouseMove);
+      cnv.addEventListener('mouseup', onCanvasMouseUp);
+      cnv.addEventListener('contextmenu', onCanvasContext);
+      document.addEventListener('pointerlockchange', onPointerLockChange);
+      cleanups.push(() => {
+        cnv.removeEventListener('mousedown', onCanvasMouseDown);
+        cnv.removeEventListener('mousemove', onCanvasMouseMove);
+        cnv.removeEventListener('mouseup', onCanvasMouseUp);
+        cnv.removeEventListener('contextmenu', onCanvasContext);
+        document.removeEventListener('pointerlockchange', onPointerLockChange);
+      });
+      cnv.style.cursor = 'grab';
+
+      /* ── لمس ── */
+      const touches = new Map();
+      const onCanvasTouchStart = (e) => {
+        if (frozenRef.current) return;
+        for (const t of e.changedTouches) {
+          touches.set(t.identifier, { x: t.clientX, y: t.clientY, sx: t.clientX, sy: t.clientY, t: performance.now(), moved: false });
+        }
+      };
+      const onCanvasTouchMove = (e) => {
+        if (frozenRef.current) return;
+        e.preventDefault();
+        for (const t of e.changedTouches) {
+          const rec = touches.get(t.identifier);
+          if (!rec) continue;
+          const dx = t.clientX - rec.x;
+          const dy = t.clientY - rec.y;
+          if (Math.abs(t.clientX - rec.sx) + Math.abs(t.clientY - rec.sy) > 10) rec.moved = true;
+          look.dx += dx * 1.9;
+          look.dy += dy * 1.9;
+          rec.x = t.clientX;
+          rec.y = t.clientY;
+        }
+      };
+      const onCanvasTouchEnd = (e) => {
+        for (const t of e.changedTouches) {
+          const rec = touches.get(t.identifier);
+          if (!rec) continue;
+          touches.delete(t.identifier);
+          const quick = performance.now() - rec.t < 350;
+          if (!rec.moved && quick && !frozenRef.current) {
+            const rect = renderer.domElement.getBoundingClientRect();
+            const ndc = new THREE.Vector2(
+              ((t.clientX - rect.left) / rect.width) * 2 - 1,
+              -((t.clientY - rect.top) / rect.height) * 2 + 1
+            );
+            const hs = raycastAt(ndc);
+            if (hs) act(hs);
+          }
+        }
+      };
+      cnv.addEventListener('touchstart', onCanvasTouchStart, { passive: true });
+      cnv.addEventListener('touchmove', onCanvasTouchMove, { passive: false });
+      cnv.addEventListener('touchend', onCanvasTouchEnd);
+      cleanups.push(() => {
+        cnv.removeEventListener('touchstart', onCanvasTouchStart);
+        cnv.removeEventListener('touchmove', onCanvasTouchMove);
+        cnv.removeEventListener('touchend', onCanvasTouchEnd);
+      });
+
+      /* ── برخورد ── */
+      const collide = (nx, nz) => {
+        let x = nx;
+        let z = nz;
+        const b = builder.bounds;
+        x = Math.max(b.min.x, Math.min(b.max.x, x));
+        z = Math.max(b.min.z, Math.min(b.max.z, z));
+        for (const c of builder.colliders || []) {
+          const minX = c.min.x - PLAYER_R;
+          const maxX = c.max.x + PLAYER_R;
+          const minZ = c.min.z - PLAYER_R;
+          const maxZ = c.max.z + PLAYER_R;
+          if (x > minX && x < maxX && z > minZ && z < maxZ) {
+            const dxL = x - minX;
+            const dxR = maxX - x;
+            const dzL = z - minZ;
+            const dzR = maxZ - z;
+            const m = Math.min(dxL, dxR, dzL, dzR);
+            if (m === dxL) x = minX;
+            else if (m === dxR) x = maxX;
+            else if (m === dzL) z = minZ;
+            else z = maxZ;
+          }
+        }
+        return { x, z };
+      };
+
+      /* ── ابعاد ── */
+      const resize = () => {
+        const w = mount.clientWidth || 800;
+        const h = mount.clientHeight || 500;
+        renderer.setSize(w, h);
+        camera.aspect = w / h;
+        camera.updateProjectionMatrix();
+      };
+      resize();
+      const ro = new ResizeObserver(resize);
+      ro.observe(mount);
+      cleanups.push(() => ro.disconnect());
+
+      /* ── حلقهٔ رندر ── */
+      let prevT = performance.now();
+      let hoverCheckT = 0;
+      const loop = () => {
+        if (disposed) return;
+        raf = requestAnimationFrame(loop);
+        const now = performance.now();
+        const dt = Math.min(0.05, (now - prevT) / 1000);
+        prevT = now;
+        const t = now / 1000;
+
+        // نگاه
+        const sens = 0.0026;
+        if (look.dx || look.dy) {
+          player.yaw -= look.dx * sens;
+          player.pitch -= look.dy * sens;
+          player.pitch = Math.max(-1.25, Math.min(1.25, player.pitch));
+          look.dx = 0;
+          look.dy = 0;
+        }
+
+        // حرکت
+        if (!frozenRef.current) {
+          let ix = moveInput.x;
+          let iz = moveInput.y;
+          if (keys.has('KeyW') || keys.has('ArrowUp')) iz -= 1;
+          if (keys.has('KeyS') || keys.has('ArrowDown')) iz += 1;
+          if (keys.has('KeyA') || keys.has('ArrowLeft')) ix -= 1;
+          if (keys.has('KeyD') || keys.has('ArrowRight')) ix += 1;
+          const mag = Math.hypot(ix, iz);
+          if (mag > 0.08) {
+            const n = Math.min(1, mag);
+            const fx = -Math.sin(player.yaw);
+            const fz = -Math.cos(player.yaw);
+            const rx = Math.cos(player.yaw);
+            const rz = -Math.sin(player.yaw);
+            const dx = (fx * -iz + rx * ix);
+            const dz = (fz * -iz + rz * ix);
+            const dn = Math.hypot(dx, dz) || 1;
+            const sp = SPEED * n * dt;
+            const res = collide(player.x + (dx / dn) * sp, player.z + (dz / dn) * sp);
+            player.x = res.x;
+            player.z = res.z;
+            bobT += dt * n * 9;
+            if (!moved) setMoved(true);
+          } else {
+            bobT *= 0.9;
+          }
+        }
+
+        // دوربین + لرزش
+        const bob = reducedMotion ? 0 : Math.sin(bobT) * 0.028;
+        let shakeX = 0;
+        let shakeY = 0;
+        if (shakePower > 0.001) {
+          shakePower *= Math.pow(0.02, dt);
+          shakeX = (Math.random() - 0.5) * shakePower * 0.12;
+          shakeY = (Math.random() - 0.5) * shakePower * 0.12;
+        }
+        camera.position.set(player.x, PLAYER_H + bob + shakeY, player.z);
+        camera.rotation.set(player.pitch + shakeX * 0.3, player.yaw, shakeX * 0.4);
+
+        // هدف‌گیری
+        hoverCheckT += dt;
+        if (lockedNow && hoverCheckT > 0.06) {
+          hoverCheckT = 0;
+          updateHoverFromCenter();
+        }
+
+        builder.update?.(stateRef.current, dt, t);
+
+        renderer.render(scene, camera);
+      };
+      raf = requestAnimationFrame(loop);
+      setReady(true);
+
+      /* ── API برای بیرون ── */
+      const api = {
+        shake(power = 1) {
+          shakePower = Math.min(3, shakePower + power);
+        },
+        unlock() {
+          if (document.pointerLockElement === renderer.domElement) document.exitPointerLock();
+        },
+        getJoystick() {
+          return moveInput;
+        },
+        setJoystick(x, y) {
+          moveInput.x = x;
+          moveInput.y = y;
+          joyActive = Math.hypot(x, y) > 0.05;
+        },
+        raycastAt(ndcX, ndcY) {
+          return raycastAt(new THREE.Vector2(ndcX, ndcY));
+        },
+      };
+      if (apiRef) apiRef.current = api;
+
+      const disposeScene = () => {
+        scene.traverse((o) => {
+          if (o.geometry) o.geometry.dispose();
+          const mats = Array.isArray(o.material) ? o.material : [o.material];
+          for (const m of mats) {
+            for (const key of Object.keys(m)) {
+              const v = m[key];
+              if (v && v.isTexture) v.dispose();
+            }
+            m?.dispose?.();
+          }
+        });
+        renderer?.dispose();
+      };
+      cleanups.push(disposeScene);
+    };
+
+    init().catch(() => {
+      if (disposed) return;
+      setWebglError(true);
+    });
+
+    return () => {
+      disposed = true;
+      cancelAnimationFrame(raf);
+      if (document.pointerLockElement) document.exitPointerLock();
+      for (const fn of cleanups) {
+        try {
+          fn();
+        } catch {
+          // ignore
+        }
+      }
+      if (renderer?.domElement?.parentNode) {
+        renderer.domElement.parentNode.removeChild(renderer.domElement);
+      }
+      if (apiRef) apiRef.current = null;
+      setReady(false);
+      setLocked(false);
+      setHoverLabel('');
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [room]);
+
+  useEffect(() => {
+    if (apiRef?.current?.unlock && frozen) apiRef.current.unlock();
+  }, [frozen, apiRef]);
+
+  useEffect(() => {
+    if (!hintVisible) return undefined;
+    const id = setTimeout(() => setHintVisible(false), 7000);
+    return () => clearTimeout(id);
+  }, [hintVisible]);
+
+  const setJoystick = apiRef?.current?.setJoystick;
+
+  return (
+    <div ref={wrapRef} data-room={room} className={`r3d-wrap ${locked ? 'is-locked' : ''} ${isTouch ? 'is-touch' : ''}`}>
+      <div ref={mountRef} className="r3d-mount" />
+      {webglError && <div className="r3d-loading">مرورگر شما WebGL را پشتیبانی نمی‌کند؛ صحنهٔ سه‌بعدی بارگیری نشد.</div>}
+      {!ready && !webglError && <div className="r3d-loading">در حال آماده‌سازی اتاق…</div>}
+      <div className="r3d-fadein" aria-hidden="true" />
+      {locked && <div className="r3d-crosshair" aria-hidden="true" />}
+      {locked && hoverLabel && (
+        <div className="r3d-prompt">
+          {hoverLabel} <span className="r3d-prompt-key">کلیک / E</span>
+        </div>
+      )}
+      {!locked && hoverLabel && !isTouch && <div className="r3d-prompt r3d-prompt-bottom">{hoverLabel} — کلیک کن</div>}
+      {isTouch && <Joystick onChange={setJoystick} />}
+      {isTouch && hoverLabel && <div className="r3d-prompt r3d-prompt-bottom">{hoverLabel} — لمس کن</div>}
+      {hintVisible && ready && (
+        <div className="r3d-hint-toast">
+          {isTouch ? '🕹️ حرکت: اهرم پایین — نگاه: کشیدن انگشت — تعامل: لمس اشیا' : 'حرکت: WASD — نگاه: کشیدن ماوس یا قفل‌کردن با کلیک — تعامل: کلیک یا E'}
+        </div>
+      )}
+      {children}
+    </div>
+  );
+}
+
+function Joystick({ onChange }) {
+  const baseRef = useRef(null);
+  const knobRef = useRef(null);
+  const activeId = useRef(null);
+  const center = useRef({ x: 0, y: 0 });
+
+  useEffect(() => {
+    const base = baseRef.current;
+    if (!base) return undefined;
+    const R = 52;
+
+    const setKnob = (dx, dy) => {
+      const d = Math.hypot(dx, dy);
+      const k = d > R ? R / d : 1;
+      const x = dx * k;
+      const y = dy * k;
+      if (knobRef.current) knobRef.current.style.transform = `translate(${x}px, ${y}px)`;
+      onChange?.((x / R), (y / R));
+    };
+
+    const start = (e) => {
+      const t = e.changedTouches[0];
+      activeId.current = t.identifier;
+      const r = base.getBoundingClientRect();
+      center.current = { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+      setKnob(t.clientX - center.current.x, t.clientY - center.current.y);
+      e.preventDefault();
+    };
+    const move = (e) => {
+      if (activeId.current == null) return;
+      for (const t of e.changedTouches) {
+        if (t.identifier !== activeId.current) continue;
+        setKnob(t.clientX - center.current.x, t.clientY - center.current.y);
+      }
+      e.preventDefault();
+    };
+    const end = () => {
+      activeId.current = null;
+      setKnob(0, 0);
+    };
+
+    base.addEventListener('touchstart', start, { passive: false });
+    base.addEventListener('touchmove', move, { passive: false });
+    base.addEventListener('touchend', end);
+    base.addEventListener('touchcancel', end);
+    return () => {
+      base.removeEventListener('touchstart', start);
+      base.removeEventListener('touchmove', move);
+      base.removeEventListener('touchend', end);
+      base.removeEventListener('touchcancel', end);
+    };
+  }, [onChange]);
+
+  return (
+    <div ref={baseRef} className="r3d-joystick" aria-hidden="true">
+      <div ref={knobRef} className="r3d-joystick-knob" />
+    </div>
+  );
+}

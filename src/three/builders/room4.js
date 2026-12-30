@@ -1,0 +1,263 @@
+// اتاق ۴ — اتاق خروج: دروازهٔ چوبی مشعل‌دار، نشان‌های سنگی و طومار شعر
+import * as THREE from 'three';
+import { faDigits } from '../../lib/format.js';
+import {
+  makeStoneShell,
+  makeTorch,
+  makeDoor,
+  makeLectern,
+  makePedestal,
+  stdMat,
+  metalMat,
+  mesh,
+  blobShadow,
+} from '../props.js';
+import {
+  canvasTexture,
+  dynamicCanvas,
+  labelTexture,
+  paperTexture,
+  roundRectPath,
+  stoneTexture,
+} from '../textures.js';
+import { ROOM4_BUTTON_ORDER, ROOM4_ELEMENTS } from '../../../shared/content.js';
+
+const ROOM = { w: 9, d: 7, h: 4.2 };
+const BY_ID = Object.fromEntries(ROOM4_ELEMENTS.map((e) => [e.id, e]));
+
+export function buildRoom4() {
+  const shell = makeStoneShell({ w: ROOM.w, d: ROOM.d, h: ROOM.h });
+  const group = shell.group;
+  const hotspots = [];
+  const colliders = [...shell.colliders];
+  const lights = [];
+
+  /* ── طاق و دروازه ── */
+  const doorWay = new THREE.Group();
+
+  const archL = mesh(new THREE.BoxGeometry(0.6, 4.4, 0.7), stdMat({ map: stoneTexture([0.8, 1.6]), roughness: 0.9, color: 0x8a8892 }));
+  archL.position.set(-1.85, 2.2, -0.1);
+  doorWay.add(archL);
+  const archR = archL.clone();
+  archR.position.x = 1.85;
+  doorWay.add(archR);
+  const archTop = mesh(new THREE.BoxGeometry(4.3, 0.6, 0.7), stdMat({ map: stoneTexture([1.6, 0.5]), roughness: 0.9, color: 0x8a8892 }));
+  archTop.position.set(0, 4.1, -0.1);
+  doorWay.add(archTop);
+
+  const door = makeDoor(2.6, 3.5, { ironBands: true });
+  door.position.y = 0;
+  doorWay.add(door);
+
+  // نوارهای نشان روی در
+  const slotsCanvas = dynamicCanvas(1280, 256);
+  const slotsPlane = mesh(new THREE.PlaneGeometry(2.1, 0.42), new THREE.MeshBasicMaterial({ map: slotsCanvas.tex, transparent: true }));
+  slotsPlane.position.set(0, 2.55, 0.09);
+  doorWay.add(slotsPlane);
+
+  const runes = mesh(
+    new THREE.PlaneGeometry(1.6, 0.22),
+    new THREE.MeshBasicMaterial({ map: labelTexture('✦ ✦ ✦', { w: 512, h: 72, bg: 'rgba(0,0,0,0)', fg: 'rgba(255,214,140,0.85)', size: 54 }), transparent: true })
+  );
+  runes.position.set(0, 3.05, 0.09);
+  doorWay.add(runes);
+
+  doorWay.position.set(0, 0, -ROOM.d / 2 + 0.36);
+  group.add(doorWay);
+  colliders.push({ min: { x: -1.55, z: -ROOM.d / 2 }, max: { x: 1.55, z: -ROOM.d / 2 + 0.55 } });
+
+  /* ── نور طلایی از زیر در ── */
+  const glow = new THREE.PointLight(0xffd27a, 8, 5, 2);
+  glow.position.set(0, 0.3, -ROOM.d / 2 + 0.75);
+  group.add(glow);
+  lights.push(glow);
+
+  const glowStrip = mesh(
+    new THREE.PlaneGeometry(2.5, 0.14),
+    new THREE.MeshBasicMaterial({ color: 0xffd98c, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false })
+  );
+  glowStrip.rotation.x = -Math.PI / 2;
+  glowStrip.position.set(0, 0.03, -ROOM.d / 2 + 0.68);
+  group.add(glowStrip);
+
+  const glowPoolTex = canvasTexture(
+    256,
+    256,
+    (ctx, w, h) => {
+      const g = ctx.createRadialGradient(w / 2, h / 2, 6, w / 2, h / 2, w / 2);
+      g.addColorStop(0, 'rgba(255,205,110,0.4)');
+      g.addColorStop(1, 'rgba(255,205,110,0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, w, h);
+    },
+    { wrap: false }
+  );
+  const glowPool = mesh(new THREE.PlaneGeometry(3.4, 2.4), new THREE.MeshBasicMaterial({ map: glowPoolTex, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
+  glowPool.rotation.x = -Math.PI / 2;
+  glowPool.position.set(0, 0.025, -ROOM.d / 2 + 1.6);
+  group.add(glowPool);
+
+  /* ── مشعل‌ها ── */
+  const torchL = makeTorch();
+  torchL.position.set(-2.6, 1.7, -ROOM.d / 2 + 0.35);
+  group.add(torchL);
+  lights.push(torchL.userData.light);
+
+  const torchR = makeTorch();
+  torchR.position.set(2.6, 1.7, -ROOM.d / 2 + 0.35);
+  group.add(torchR);
+  lights.push(torchR.userData.light);
+
+  /* ── سکوی نشان‌ها (۵ پایهٔ سنگی) ── */
+  const plaques = {};
+  ROOM4_BUTTON_ORDER.forEach((id, i) => {
+    const el = BY_ID[id];
+    const pedestal = makePedestal();
+    const x = -2.6 + i * 1.3;
+    pedestal.position.set(x, 0, -ROOM.d / 2 + 1.75);
+    group.add(pedestal);
+
+    const plaque = new THREE.Group();
+    const stone = mesh(
+      new THREE.BoxGeometry(0.46, 0.46, 0.07),
+      stdMat({
+        map: canvasTexture(192, 192, (ctx, w, h) => {
+          ctx.fillStyle = '#4c4c56';
+          roundRectPath(ctx, 10, 10, w - 20, h - 20, 26);
+          ctx.fill();
+          ctx.strokeStyle = 'rgba(255,214,140,0.3)';
+          ctx.lineWidth = 5;
+          roundRectPath(ctx, 18, 18, w - 36, h - 36, 20);
+          ctx.stroke();
+        }, { wrap: false }),
+        roughness: 0.7,
+        emissive: 0xffc36b,
+        emissiveIntensity: 0.22,
+      })
+    );
+    plaque.add(stone);
+    const icon = mesh(
+      new THREE.PlaneGeometry(0.3, 0.3),
+      new THREE.MeshBasicMaterial({ map: labelTexture(el.icon, { w: 160, h: 160, bg: 'rgba(0,0,0,0)', fg: '#ffe6b0', size: 108 }), transparent: true })
+    );
+    icon.position.z = 0.045;
+    plaque.add(icon);
+    const baseName = mesh(
+      new THREE.PlaneGeometry(0.42, 0.1),
+      new THREE.MeshBasicMaterial({ map: labelTexture(el.name, { w: 256, h: 64, bg: 'rgba(8,8,10,0.75)', fg: '#e8dcc0', size: 40 }), transparent: true })
+    );
+    baseName.position.set(0, -0.3, 0.04);
+    plaque.add(baseName);
+    plaque.position.set(x, 1.14, -ROOM.d / 2 + 1.75);
+    plaque.rotation.x = -0.18;
+    group.add(plaque);
+    plaques[id] = plaque;
+    hotspots.push({
+      id: `el-${id}`,
+      object: plaque,
+      label: `لمس نشان ${el.name}`,
+      type: 'element',
+      payload: id,
+    });
+    colliders.push({ min: { x: x - 0.35, z: -ROOM.d / 2 + 1.4 }, max: { x: x + 0.35, z: -ROOM.d / 2 + 2.1 } });
+  });
+
+  /* ── طومار شعر روی رحل ── */
+  const lectern = makeLectern();
+  lectern.position.set(3.1, 0, -0.3);
+  lectern.rotation.y = -0.5;
+  group.add(lectern);
+  colliders.push({ min: { x: 2.7, z: -0.75 }, max: { x: 3.55, z: 0.2 } });
+
+  const scroll = mesh(
+    new THREE.BoxGeometry(0.52, 0.015, 0.4),
+    new THREE.MeshStandardMaterial({
+      map: paperTexture('شعر روی در', ['نخست خاک است…', 'آب از دل خاک…', 'خورشید بر آب…', 'از جان گیاه…', 'و باد…'], { w: 512, h: 400, seed: 31, titleSize: 38, lineSize: 30, lineHeight: 56 }),
+      roughness: 0.9,
+    })
+  );
+  scroll.position.set(3.1, 1.2, -0.3);
+  scroll.rotation.set(-0.32, -0.5, 0);
+  group.add(scroll);
+  hotspots.push({ id: 'poem', object: scroll, label: 'خواندن شعر روی در 📜', type: 'poem' });
+
+  const scrollShadow = blobShadow(0.6);
+  scrollShadow.position.set(3.1, 0.013, -0.3);
+  group.add(scrollShadow);
+
+  /* ── ترسیم وضعیت جای نشان‌ها ── */
+  let lastProgress = null;
+  let lastUsed = null;
+  const drawSlots = (progress) => {
+    const { ctx, canvas } = slotsCanvas;
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    const cw = 232;
+    const gap = 16;
+    const x0 = (canvas.width - (5 * cw + 4 * gap)) / 2;
+    for (let i = 0; i < 5; i += 1) {
+      const x = x0 + i * (cw + gap);
+      const id = progress[i];
+      ctx.fillStyle = id ? 'rgba(58,42,18,0.92)' : 'rgba(20,16,10,0.75)';
+      roundRectPath(ctx, x, 14, cw, canvas.height - 28, 26);
+      ctx.fill();
+      ctx.strokeStyle = id ? '#f5b942' : 'rgba(245,185,66,0.35)';
+      ctx.lineWidth = id ? 8 : 4;
+      roundRectPath(ctx, x, 14, cw, canvas.height - 28, 26);
+      ctx.stroke();
+      if (id) {
+        ctx.fillStyle = '#ffe6b0';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.font = '120px serif';
+        ctx.fillText(BY_ID[id].icon, x + cw / 2, canvas.height / 2);
+      } else {
+        ctx.fillStyle = 'rgba(255,214,140,0.5)';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.font = '900 84px "Vazirmatn Variable", Vazirmatn, Tahoma, sans-serif';
+        ctx.fillText(faDigits(i + 1), x + cw / 2, canvas.height / 2);
+      }
+    }
+    slotsCanvas.update();
+  };
+  drawSlots([]);
+
+  const applyUsed = (progress) => {
+    for (const id of Object.keys(plaques)) {
+      const used = progress.includes(id);
+      const plaque = plaques[id];
+      plaque.children[0].material.emissiveIntensity = used ? 0.02 : 0.22;
+      plaque.children[1].material.color.set(used ? 0x8a7e6a : 0xffffff);
+      plaque.scale.setScalar(used ? 0.94 : 1);
+    }
+  };
+
+  return {
+    group,
+    hotspots,
+    colliders,
+    spawn: { pos: [0, 2.7], yaw: 0 },
+    bounds: shell.bounds,
+    ambient: { intensity: 0.14, color: 0x7a6a58 },
+    hemi: { sky: 0x3a3028, ground: 0x1a120a, intensity: 0.14 },
+    fog: new THREE.FogExp2(0x080604, 0.03),
+    update(state, dt, t) {
+      const progress = state?.progress || [];
+      const usedKey = progress.join(',');
+      if (usedKey !== lastUsed) {
+        lastUsed = usedKey;
+        applyUsed(progress);
+      }
+      if (usedKey !== lastProgress) {
+        lastProgress = usedKey;
+        drawSlots(progress);
+      }
+      torchL.userData.light.intensity = 16 + Math.sin(t * 11.3) * 2.2 + Math.sin(t * 4.1) * 1.4;
+      torchR.userData.light.intensity = 16 + Math.sin(t * 10.1 + 2) * 2.4 + Math.sin(t * 3.7 + 1) * 1.2;
+      torchL.userData.flame.scale.setScalar(0.9 + Math.sin(t * 13) * 0.16);
+      torchR.userData.flame.scale.setScalar(0.92 + Math.sin(t * 12 + 1) * 0.18);
+      glow.intensity = 8 + Math.sin(t * 1.6) * 1.4;
+      glowStrip.material.opacity = 0.7 + Math.sin(t * 1.6) * 0.18;
+    },
+  };
+}

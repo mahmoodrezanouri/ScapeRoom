@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ROOMS, ROOM1_DOOR_ORDER, ROOM1_OBJECTS, SHAPES } from '../../shared/content.js';
+import { ROOMS, ROOM1_OBJECTS, SHAPES } from '../../shared/content.js';
 import { faDigits, toLatinDigits } from '../lib/format.js';
 import { Modal } from '../components/ui.jsx';
-import RoomScene from './Scene.jsx';
+import SoundButton from '../components/SoundButton.jsx';
+import Room3D from '../three/Room3D.jsx';
 
 const ROOM = ROOMS[1];
 
@@ -10,79 +11,80 @@ export default function Room1({ team, send, lastEvent }) {
   const [code, setCode] = useState('');
   const [pending, setPending] = useState(false);
   const [shake, setShake] = useState(false);
-  const [flash, setFlash] = useState(null);
   const [notice, setNotice] = useState('');
   const [openObjectId, setOpenObjectId] = useState(null);
+  const [showHelp, setShowHelp] = useState(false);
 
+  const apiRef = useRef(null);
+  const codeRef = useRef('');
+  const pendingRef = useRef(false);
   const pendingTimer = useRef(null);
-  const shakeTimer = useRef(null);
-  const flashTimer = useRef(null);
   const seenEvent = useRef(lastEvent?.id ?? 0);
+
+  codeRef.current = code;
 
   useEffect(
     () => () => {
       clearTimeout(pendingTimer.current);
-      clearTimeout(shakeTimer.current);
-      clearTimeout(flashTimer.current);
     },
     []
   );
 
-  const triggerShake = useCallback((ms = 600) => {
-    setShake(true);
-    clearTimeout(shakeTimer.current);
-    shakeTimer.current = setTimeout(() => setShake(false), ms);
-  }, []);
-
   useEffect(() => {
     const ev = lastEvent;
-    if (!ev || ev.id === seenEvent.current) return undefined;
+    if (!ev || ev.id === seenEvent.current) return;
     seenEvent.current = ev.id;
     if (ev.kind === 'r1-wrong') {
-      triggerShake(650);
-      setFlash('bad');
-      clearTimeout(flashTimer.current);
-      flashTimer.current = setTimeout(() => setFlash(null), 950);
+      setShake(true);
+      setTimeout(() => setShake(false), 650);
       setNotice('کد اشتباه بود! دوباره بررسی کن.');
+      apiRef.current?.shake(1.6);
     }
-    return undefined;
-  }, [lastEvent, triggerShake]);
+  }, [lastEvent]);
 
-  const pressDigit = useCallback(
-    (d) => {
-      if (pending) return;
-      setNotice('');
-      setCode((c) => (c.length >= 4 ? c : c + d));
-    },
-    [pending]
-  );
-
-  const backspace = () => {
-    if (pending) return;
+  const pressDigit = useCallback((d) => {
+    if (pendingRef.current) return;
     setNotice('');
-    setCode((c) => c.slice(0, -1));
-  };
+    setCode((c) => (c.length >= 4 ? c : c + d));
+  }, []);
 
-  const clearAll = () => {
-    if (pending) return;
-    setNotice('');
-    setCode('');
-  };
-
-  const submit = () => {
-    if (pending) return;
-    if (code.length !== 4) {
+  const submit = useCallback(() => {
+    const c = codeRef.current;
+    if (pendingRef.current) return;
+    if (c.length !== 4) {
       setNotice('برای باز کردن قفل باید ۴ رقم وارد کنی.');
-      triggerShake();
+      apiRef.current?.shake(0.8);
       return;
     }
-    if (!send({ type: 'room1:guess', code })) return;
+    if (!send({ type: 'room1:guess', code: c })) return;
+    pendingRef.current = true;
     setPending(true);
     setCode('');
     clearTimeout(pendingTimer.current);
-    pendingTimer.current = setTimeout(() => setPending(false), 520);
-  };
+    pendingTimer.current = setTimeout(() => {
+      pendingRef.current = false;
+      setPending(false);
+    }, 520);
+  }, [send]);
 
+  const backspace = useCallback(() => {
+    if (pendingRef.current) return;
+    setNotice('');
+    setCode((c) => c.slice(0, -1));
+  }, []);
+
+  const clearAll = useCallback(() => {
+    if (pendingRef.current) return;
+    setNotice('');
+    setCode('');
+  }, []);
+
+  const openObjectById = useCallback((id) => {
+    apiRef.current?.unlock();
+    setOpenObjectId(id);
+  }, []);
+
+  /* کیبورد فیزیکی */
   useEffect(() => {
     const onKey = (e) => {
       if (openObjectId || e.ctrlKey || e.metaKey || e.altKey) return;
@@ -97,11 +99,9 @@ export default function Room1({ team, send, lastEvent }) {
         pressDigit(toLatinDigits(e.key));
         e.preventDefault();
       } else if (e.key === 'Backspace') {
-        if (tag === 'INPUT' || tag === 'TEXTAREA') return;
         backspace();
         e.preventDefault();
       } else if (e.key === 'Enter') {
-        // اگر روی دکمه‌ای فوکوس است، بگذار خود دکمه Enter را مدیریت کند
         if (target && typeof target.closest === 'function' && target.closest('button, a')) return;
         submit();
         e.preventDefault();
@@ -113,162 +113,71 @@ export default function Room1({ team, send, lastEvent }) {
     return () => window.removeEventListener('keydown', onKey);
   });
 
+  const onAction = useCallback(
+    (type, payload) => {
+      if (type === 'digit') pressDigit(payload);
+      else if (type === 'clear') clearAll();
+      else if (type === 'back') backspace();
+      else if (type === 'submit') submit();
+      else if (type === 'object') openObjectById(payload);
+    },
+    [pressDigit, clearAll, backspace, submit, openObjectById]
+  );
+
+  /* هک تست E2E */
+  useEffect(() => {
+    window.__eh1 = {
+      openObject: openObjectById,
+      digit: pressDigit,
+      submit,
+      clear: clearAll,
+      back: backspace,
+      code: () => codeRef.current,
+      debug: () => ({ code: codeRef.current, pending: pendingRef.current, notice, modal: openObjectId }),
+    };
+    return () => {
+      delete window.__eh1;
+    };
+  }, [openObjectById, pressDigit, submit, clearAll, backspace, notice, openObjectId]);
+
   const openObject = openObjectId ? ROOM1_OBJECTS.find((o) => o.id === openObjectId) : null;
+  const attempts = team.run.room1.attempts;
 
   return (
-    <RoomScene
-      room={1}
-      icon={ROOM.icon}
-      name={ROOM.name}
-      goal={ROOM.goal}
-      intro={ROOM.intro}
-      img="/rooms/room1.jpg"
-      seed={1}
-      dust={20}
-      className={flash === 'bad' ? 'flash-bad' : ''}
-    >
-      <div className="r1-stage">
-        <section className={`r1-door door-panel ${shake ? 'shake' : ''}`} aria-label="قفل چهاررقمی روی در">
-          <div className="r1-door-crest" aria-hidden="true">
-            ✦
-          </div>
-          <div className="door-panel-head">
-            <span className="lock-icon" aria-hidden="true">
-              {pending ? '⏳' : '🔒'}
-            </span>
+    <div className={`r3d-room ${shake ? 'flash-bad-3d' : ''}`}>
+      <Room3D
+        room={1}
+        state={{ code, pending }}
+        onAction={onAction}
+        frozen={Boolean(openObjectId) || showHelp}
+        apiRef={apiRef}
+      >
+        <div className="r3d-hud-top">
+          <div className="r3d-room-badge">
+            <span className="r3d-room-icon" aria-hidden="true">{ROOM.icon}</span>
             <div>
-              <h3 className="panel-title">قفل چهاررقمی</h3>
-              <p className="door-order-label">ترتیب شکل‌ها روی در (از چپ به راست):</p>
+              <div className="r3d-room-step">اتاق {faDigits(1)} از {faDigits(4)}</div>
+              <strong className="r3d-room-name">{ROOM.name}</strong>
             </div>
           </div>
-
-          <div className="door-shapes">
-            {ROOM1_DOOR_ORDER.map((shapeId) => {
-              const shape = SHAPES[shapeId];
-              return (
-                <div key={shapeId} className="door-shape" title={shape.name}>
-                  <span className="shape-symbol" aria-hidden="true">
-                    {shape.symbol}
-                  </span>
-                  <span className="shape-name">{shape.name}</span>
-                </div>
-              );
-            })}
-          </div>
-
-          <div className="code-display" dir="ltr" aria-label="کد وارد شده">
-            {[0, 1, 2, 3].map((i) => (
-              <span
-                key={i}
-                className={`code-slot ${code[i] ? 'filled' : ''} ${code.length === i && !pending ? 'active' : ''}`}
-              >
-                {code[i] ? faDigits(code[i]) : ''}
-              </span>
-            ))}
-          </div>
-
-          {notice && <p className="inline-notice">{notice}</p>}
-
-          <div className="keypad" dir="ltr">
-            {[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => (
-              <button
-                key={n}
-                type="button"
-                className="key"
-                onClick={() => pressDigit(String(n))}
-                onMouseDown={(e) => e.preventDefault()}
-                disabled={pending}
-              >
-                {faDigits(n)}
-              </button>
-            ))}
-            <button
-              type="button"
-              className="key key-util"
-              onClick={clearAll}
-              onMouseDown={(e) => e.preventDefault()}
-              disabled={pending}
-              aria-label="پاک کردن همهٔ ارقام"
-              title="پاک کردن همه"
-            >
-              C
-            </button>
-            <button
-              type="button"
-              className="key"
-              onClick={() => pressDigit('0')}
-              onMouseDown={(e) => e.preventDefault()}
-              disabled={pending}
-            >
-              {faDigits(0)}
-            </button>
-            <button
-              type="button"
-              className="key key-util"
-              onClick={backspace}
-              onMouseDown={(e) => e.preventDefault()}
-              disabled={pending}
-              aria-label="پاک کردن آخرین رقم"
-              title="پاک کردن آخرین رقم"
-            >
-              ⌫
+          <div className="r3d-hud-actions">
+            <SoundButton room={1} />
+            <button type="button" className="hud-btn" onClick={() => setShowHelp(true)}>
+              ❔ راهنما
             </button>
           </div>
+        </div>
 
-          <button
-            type="button"
-            className="btn primary block open-btn"
-            onClick={submit}
-            onMouseDown={(e) => e.preventDefault()}
-            disabled={pending}
-          >
-            {pending ? 'در حال بررسی…' : '🔓 باز کردن قفل'}
-          </button>
-          <p className="keyboard-hint">
-            با صفحه‌کلید هم می‌شود: ارقام را بزن، با Enter تأیید کن و با Backspace پاک کن.
-          </p>
-        </section>
-
-        <section className="r1-hotspots objects-panel" aria-label="اشیای سرسرا">
-          <div className="r1-hotspot-head">
-            <h3 className="section-title">🔍 اشیای سرسرا را بررسی کن</h3>
-            <p className="muted small-note">
-              روی هر شیء بزن تا معمایش را ببینی. حواست باشد هر شیء چه شکلی دارد!
-            </p>
-          </div>
-
-          <div className="r1-hotspot-layer">
-            {ROOM1_OBJECTS.map((obj, i) => {
-              const shape = SHAPES[obj.shape];
-              return (
-                <button
-                  key={obj.id}
-                  type="button"
-                  className={`object-card hotspot hotspot-${obj.id}`}
-                  style={{ '--hd': `${i * -0.8}s` }}
-                  onClick={() => setOpenObjectId(obj.id)}
-                >
-                  <span className="hotspot-ring" aria-hidden="true" />
-                  <span className="object-icon" aria-hidden="true">
-                    {obj.icon}
-                  </span>
-                  <span className="hotspot-tag">
-                    <span className="object-title">{obj.title}</span>
-                    <span className="object-shape">
-                      <span aria-hidden="true">{shape.symbol}</span> {shape.name}
-                    </span>
-                  </span>
-                  <span className="object-cta">بررسی ←</span>
-                </button>
-              );
-            })}
-          </div>
-
-          <div className="hint-box">
-            <strong>💡 راهنما:</strong> {ROOM.hint}
-          </div>
-        </section>
-      </div>
+        <div className="r3d-hud-chips">
+          {notice && <span className="hud-chip chip-warn">{notice}</span>}
+          {attempts > 0 && (
+            <span className="hud-chip">تلاش ناموفق: {faDigits(attempts)}</span>
+          )}
+          <span className="hud-chip chip-hint">
+            🔑 قفل چهاررقمی روی دیوار کنار در — اشیای سرسرا را بررسی کن
+          </span>
+        </div>
+      </Room3D>
 
       {openObject && (
         <Modal
@@ -293,6 +202,26 @@ export default function Room1({ team, send, lastEvent }) {
           <p className="muted small-note">رقم این شکل را به خاطر بسپار؛ برای باز کردن قفل به آن نیاز داری.</p>
         </Modal>
       )}
-    </RoomScene>
+
+      {showHelp && (
+        <Modal
+          onClose={() => setShowHelp(false)}
+          title="چطور از اتاق فرار کنم؟"
+          icon="🧭"
+          footer={
+            <button type="button" className="btn primary" onClick={() => setShowHelp(false)}>
+              فهمیدم
+            </button>
+          }
+        >
+          <div className="help-list">
+            <p>🚶 <strong>حرکت:</strong> کلیدهای W/A/S/D یا اهرم لمسی پایین صفحه.</p>
+            <p>👁️ <strong>نگاه:</strong> کشیدن ماوس (یا کلیک برای قفل‌کردن نگاه) / کشیدن انگشت.</p>
+            <p>👆 <strong>تعامل:</strong> روی اشیای بدرخش (تابلو، ساعت، میز شمع‌ها، دفترچه، کیپد دیوار) کلیک یا لمس کن. با کیبورد هم می‌توانی رقم بزنی و Enter را بزنی.</p>
+            <p className="muted">🎯 {ROOM.goal} — {ROOM.hint}</p>
+          </div>
+        </Modal>
+      )}
+    </div>
   );
 }
