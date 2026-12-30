@@ -45,6 +45,20 @@ function lanAddresses() {
   return list;
 }
 
+function firstHeader(value) {
+  if (Array.isArray(value)) value = value[0];
+  if (typeof value !== 'string') return '';
+  return value.split(',')[0].trim();
+}
+
+function hostnameOf(hostHeader) {
+  try {
+    return new URL(`http://${hostHeader}`).hostname.replace(/^\[|\]$/g, '');
+  } catch {
+    return '';
+  }
+}
+
 function createStaticHandler(distDir) {
   const indexFile = path.join(distDir, 'index.html');
   return async (req, res) => {
@@ -157,7 +171,34 @@ export async function startServer({
   };
 
   let serverUrls = [];
+  /** @type {Set<string>} */
+  let lanHosts = new Set();
   const game = createGame({ send, getUrls: () => serverUrls });
+
+  /**
+   * آدرس‌هایی که به بازیکن‌ها نمایش داده می‌شود:
+   * - اگر بازی از localhost یا یکی از IPهای شبکهٔ محلی باز شده باشد → آدرس‌های LAN (برای دوستانِ همان شبکه)
+   * - اگر از دامنهٔ عمومی/پروکسی (مثل Render، تونل یا دامنهٔ اختصاصی) باز شده باشد → همان آدرس عمومی
+   */
+  function urlsForRequest(req) {
+    const forwardedHost = firstHeader(req.headers['x-forwarded-host']);
+    const host = forwardedHost || firstHeader(req.headers.host);
+    const hostname = hostnameOf(host);
+    const isLocal =
+      !hostname ||
+      hostname === 'localhost' ||
+      hostname === '127.0.0.1' ||
+      hostname === '::1' ||
+      hostname === '0.0.0.0' ||
+      hostname.endsWith('.local') ||
+      lanHosts.has(hostname);
+    if (isLocal) return serverUrls;
+    // جلوگیری از تزریق هدر در لینک نمایش‌داده‌شده
+    if (!/^[a-zA-Z0-9.\-:[\]]+$/.test(host)) return serverUrls;
+    const protoHeader = firstHeader(req.headers['x-forwarded-proto']).toLowerCase();
+    const proto = protoHeader === 'https' || protoHeader === 'http' ? protoHeader : req.socket && req.socket.encrypted ? 'https' : 'http';
+    return [`${proto}://${host}`];
+  }
 
   let requestHandler = null;
   let vite = null;
@@ -217,7 +258,7 @@ export async function startServer({
     wss.handleUpgrade(req, socket, head, (ws) => wss.emit('connection', ws, req));
   });
 
-  wss.on('connection', (ws) => {
+  wss.on('connection', (ws, req) => {
     const clientId = randomUUID();
     sockets.set(clientId, ws);
     ws.isAlive = true;
@@ -237,7 +278,7 @@ export async function startServer({
       // خطای اتصال؛ رویداد close خودش صدا زده می‌شود
     });
 
-    game.onConnect(clientId);
+    game.onConnect(clientId, urlsForRequest(req));
   });
 
   const heartbeat = setInterval(() => {
@@ -266,7 +307,9 @@ export async function startServer({
   });
 
   const actualPort = httpServer.address().port;
-  const urls = lanAddresses().map((ip) => `http://${ip}:${actualPort}`);
+  const lanIps = lanAddresses();
+  lanHosts = new Set(lanIps);
+  const urls = lanIps.map((ip) => `http://${ip}:${actualPort}`);
   serverUrls = urls.length > 0 ? urls : [`http://localhost:${actualPort}`];
 
   if (!silent) {

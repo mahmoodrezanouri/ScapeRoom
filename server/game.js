@@ -513,13 +513,13 @@ export function createGame({ send, getUrls }) {
     'room4:clear': handleRoom4Clear,
   };
 
-  function onConnect(clientId) {
+  function onConnect(clientId, urls) {
     clients.set(clientId, { id: clientId, name: null, teamId: null });
     send(clientId, {
       type: 'welcome',
       clientId,
       now: Date.now(),
-      urls: typeof getUrls === 'function' ? getUrls() : [],
+      urls: Array.isArray(urls) ? urls : typeof getUrls === 'function' ? getUrls() : [],
     });
     send(clientId, lobbyPayload());
   }

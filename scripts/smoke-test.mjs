@@ -8,11 +8,12 @@ import { startServer } from '../server/index.js';
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-function connect(url) {
+function connect(url, options = {}) {
   return new Promise((resolve, reject) => {
-    const ws = new WebSocket(url);
+    const ws = new WebSocket(url, options);
     const waiters = [];
     let clientId = null;
+    let welcome = null;
 
     ws.on('message', (data) => {
       let msg;
@@ -23,6 +24,7 @@ function connect(url) {
       }
       if (msg.type === 'welcome' && !clientId) {
         clientId = msg.clientId;
+        welcome = msg;
         resolve(api);
       }
       for (let i = 0; i < waiters.length; i++) {
@@ -40,6 +42,9 @@ function connect(url) {
       ws,
       get clientId() {
         return clientId;
+      },
+      get welcome() {
+        return welcome;
       },
       send(obj) {
         ws.send(JSON.stringify(obj));
@@ -91,9 +96,33 @@ async function main() {
     ok(health.ok === true, '/healthz باید ok باشد');
     ok(health.clients === 0, 'در ابتدا کلاینتی نباید وصل باشد');
 
+    // ── آدرس دعوت: پشت دامنهٔ عمومی/پروکسی باید همان دامنه برگردد ──
+    const proxied = await connect(wsUrl, {
+      headers: { Host: 'scape-room.onrender.com', 'X-Forwarded-Proto': 'https' },
+    });
+    ok(
+      Array.isArray(proxied.welcome.urls) &&
+        proxied.welcome.urls.length === 1 &&
+        proxied.welcome.urls[0] === 'https://scape-room.onrender.com',
+      'برای دامنهٔ هاست‌شده باید آدرس عمومی (https) به‌عنوان لینک دعوت برگردد'
+    );
+    proxied.close();
+    await sleep(60);
+    const tunnel = await connect(wsUrl, { headers: { Host: 'demo-123.trycloudflare.com' } });
+    ok(
+      tunnel.welcome.urls[0] === 'http://demo-123.trycloudflare.com',
+      'برای دامنهٔ بدون X-Forwarded-Proto باید http همان دامنه برگردد'
+    );
+    tunnel.close();
+    await sleep(60);
+
     const a = await connect(wsUrl);
     const b = await connect(wsUrl);
     const c = await connect(wsUrl);
+    ok(
+      Array.isArray(a.welcome.urls) && a.welcome.urls.length > 0 && a.welcome.urls.every((u) => /^http:\/\//.test(u)),
+      'برای اتصال محلی باید آدرس‌های شبکهٔ محلی برگردد'
+    );
     ok(a.clientId && b.clientId && c.clientId, 'هر کلاینت باید شناسه بگیرد');
     ok(a.clientId !== b.clientId, 'شناسه‌ها باید یکتا باشند');
 
