@@ -3,7 +3,7 @@
 # مستندات: https://render.com/docs/blueprint-spec
 services:
   - type: web
-    name: scape-room
+    name: escape-house-game
     runtime: node
     plan: free
     region: frankfurt

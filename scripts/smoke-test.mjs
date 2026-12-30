@@ -98,12 +98,12 @@ async function main() {
 
     // ── آدرس دعوت: پشت دامنهٔ عمومی/پروکسی باید همان دامنه برگردد ──
     const proxied = await connect(wsUrl, {
-      headers: { Host: 'scape-room.onrender.com', 'X-Forwarded-Proto': 'https' },
+      headers: { Host: 'test-service.onrender.com', 'X-Forwarded-Proto': 'https' },
     });
     ok(
       Array.isArray(proxied.welcome.urls) &&
         proxied.welcome.urls.length === 1 &&
-        proxied.welcome.urls[0] === 'https://scape-room.onrender.com',
+        proxied.welcome.urls[0] === 'https://test-service.onrender.com',
       'برای دامنهٔ هاست‌شده باید آدرس عمومی (https) به‌عنوان لینک دعوت برگردد'
     );
     proxied.close();
