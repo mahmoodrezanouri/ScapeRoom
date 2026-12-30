@@ -157,9 +157,10 @@ export default function Room3D({ room, state, onAction, frozen = false, apiRef, 
       let downY = 0;
       let downT = 0;
       let movedWhileDown = false;
+      let suppressMouseUntil = 0;
 
       const onCanvasMouseDown = (e) => {
-        if (frozenRef.current) return;
+        if (frozenRef.current || performance.now() < suppressMouseUntil) return;
         if (e.button !== 0) return;
         dragging = true;
         movedWhileDown = false;
@@ -169,7 +170,7 @@ export default function Room3D({ room, state, onAction, frozen = false, apiRef, 
         if (lockedNow) act(hovered);
       };
       const onCanvasMouseMove = (e) => {
-        if (frozenRef.current) return;
+        if (frozenRef.current || performance.now() < suppressMouseUntil) return;
         if (lockedNow) {
           look.dx += e.movementX || 0;
           look.dy += e.movementY || 0;
@@ -192,6 +193,10 @@ export default function Room3D({ room, state, onAction, frozen = false, apiRef, 
         }
       };
       const onCanvasMouseUp = (e) => {
+        if (performance.now() < suppressMouseUntil) {
+          dragging = false;
+          return;
+        }
         if (e.button !== 0) return;
         const wasDragging = dragging;
         dragging = false;
@@ -231,6 +236,8 @@ export default function Room3D({ room, state, onAction, frozen = false, apiRef, 
       const touches = new Map();
       const onCanvasTouchStart = (e) => {
         if (frozenRef.current) return;
+        e.preventDefault();
+        suppressMouseUntil = performance.now() + 700;
         for (const t of e.changedTouches) {
           touches.set(t.identifier, { x: t.clientX, y: t.clientY, sx: t.clientX, sy: t.clientY, t: performance.now(), moved: false });
         }
@@ -251,6 +258,7 @@ export default function Room3D({ room, state, onAction, frozen = false, apiRef, 
         }
       };
       const onCanvasTouchEnd = (e) => {
+        e.preventDefault();
         for (const t of e.changedTouches) {
           const rec = touches.get(t.identifier);
           if (!rec) continue;
@@ -267,7 +275,7 @@ export default function Room3D({ room, state, onAction, frozen = false, apiRef, 
           }
         }
       };
-      cnv.addEventListener('touchstart', onCanvasTouchStart, { passive: true });
+      cnv.addEventListener('touchstart', onCanvasTouchStart, { passive: false });
       cnv.addEventListener('touchmove', onCanvasTouchMove, { passive: false });
       cnv.addEventListener('touchend', onCanvasTouchEnd);
       cleanups.push(() => {

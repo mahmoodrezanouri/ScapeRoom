@@ -27,6 +27,7 @@ import {
   roundRectPath,
   panelWoodTexture,
 } from '../textures.js';
+import { SHAPES } from '../../../shared/content.js';
 
 const ROOM = { w: 9, d: 7, h: 3.5 };
 const DOOR_SHAPES = [
@@ -134,7 +135,7 @@ export function buildRoom1() {
     { kind: 'digit', v: '1' }, { kind: 'digit', v: '2' }, { kind: 'digit', v: '3' },
     { kind: 'digit', v: '4' }, { kind: 'digit', v: '5' }, { kind: 'digit', v: '6' },
     { kind: 'digit', v: '7' }, { kind: 'digit', v: '8' }, { kind: 'digit', v: '9' },
-    { kind: 'clear', v: 'C' }, { kind: 'digit', v: '0' }, { kind: 'back', v: '⌫' },
+    { kind: 'clear', v: 'پاک' }, { kind: 'digit', v: '0' }, { kind: 'back', v: '⌫' },
   ];
   const keyMeshes = [];
   keyDef.forEach((k, i) => {
@@ -145,7 +146,7 @@ export function buildRoom1() {
       stdMat({
         map: labelTexture(k.kind === 'digit' ? faDigits(Number(k.v)) : k.v, {
           w: 128, h: 112, bg: k.kind === 'digit' ? 'rgba(28,22,12,0.95)' : 'rgba(38,30,18,0.95)',
-          fg: k.kind === 'digit' ? '#ffe6b8' : '#d9c9a0', size: 58,
+          fg: k.kind === 'digit' ? '#ffe6b8' : '#d9c9a0', size: k.kind === 'clear' ? 42 : 58,
         }),
         roughness: 0.5,
         metalness: 0.25,
@@ -159,7 +160,7 @@ export function buildRoom1() {
     hotspots.push({
       id: `key-${k.v}`,
       object: btn,
-      label: k.kind === 'digit' ? `زدن رقم ${faDigits(Number(k.v))}` : k.kind === 'clear' ? 'پاک کردن همهٔ رقم‌ها (C)' : 'پاک کردن آخرین رقم (⌫)',
+      label: k.kind === 'digit' ? `زدن رقم ${faDigits(Number(k.v))}` : k.kind === 'clear' ? 'پاک کردن همهٔ رقم‌ها' : 'پاک کردن آخرین رقم (⌫)',
       type: k.kind,
       payload: k.v,
     });
@@ -220,6 +221,23 @@ export function buildRoom1() {
   const diaryBand = mesh(new THREE.BoxGeometry(0.27, 0.012, 0.045), metalMat({ color: 0xb08a30, roughness: 0.3, metalness: 0.9 }));
   diaryBand.position.y = 0.01;
   diary.add(diaryBand);
+  const diarySymbol = mesh(
+    new THREE.PlaneGeometry(0.12, 0.12),
+    new THREE.MeshBasicMaterial({
+      map: labelTexture(SHAPES.star.symbol, {
+        w: 128,
+        h: 128,
+        bg: 'rgba(0,0,0,0)',
+        fg: '#ffd171',
+        size: 96,
+      }),
+      transparent: true,
+      depthWrite: false,
+    })
+  );
+  diarySymbol.rotation.x = -Math.PI / 2;
+  diarySymbol.position.y = 0.031;
+  diary.add(diarySymbol);
   diary.position.set(-1.1, 0.56, ROOM.d / 2 - 0.78);
   diary.rotation.y = -0.35;
   group.add(diary);
