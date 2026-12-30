@@ -1,0 +1,110 @@
+import { useEffect, useState } from 'react';
+import { ROOMS, ROOM_ORDER } from '../../shared/content.js';
+import { formatTime } from '../lib/format.js';
+import ActivityFeed from './ActivityFeed.jsx';
+import { ConfirmDialog } from './ui.jsx';
+import Room1 from '../rooms/Room1.jsx';
+import Room2 from '../rooms/Room2.jsx';
+import Room3 from '../rooms/Room3.jsx';
+import Room4 from '../rooms/Room4.jsx';
+
+const ROOM_COMPONENTS = { 1: Room1, 2: Room2, 3: Room3, 4: Room4 };
+
+function useElapsed(team, nowOffsetRef) {
+  const [, setTick] = useState(0);
+  useEffect(() => {
+    if (team.status !== 'playing') return undefined;
+    const id = setInterval(() => setTick((t) => t + 1), 250);
+    return () => clearInterval(id);
+  }, [team.status]);
+
+  if (team.status === 'escaped') return team.elapsedMs ?? 0;
+  if (!team.startAt) return 0;
+  return Math.max(0, Date.now() + (nowOffsetRef.current || 0) - team.startAt);
+}
+
+export default function GameShell({ team, clientId, send, nowOffsetRef }) {
+  const [confirmLeave, setConfirmLeave] = useState(false);
+  const elapsed = useElapsed(team, nowOffsetRef);
+  const CurrentRoom = ROOM_COMPONENTS[team.room];
+
+  return (
+    <div className="game-shell">
+      <header className="topbar">
+        <div className="topbar-team">
+          <span className="topbar-logo" aria-hidden="true">
+            🏚️
+          </span>
+          <div className="topbar-team-text">
+            <span className="topbar-label">تیم</span>
+            <strong className="topbar-name">{team.name}</strong>
+          </div>
+        </div>
+
+        <ol className="stepper" aria-label="مراحل خانه">
+          {ROOM_ORDER.map((r) => {
+            const state = r < team.room ? 'done' : r === team.room ? 'current' : 'todo';
+            return (
+              <li key={r} className={`step ${state}`} title={ROOMS[r].name}>
+                <span className="step-dot" aria-hidden="true">
+                  {state === 'done' ? '✓' : ROOMS[r].icon}
+                </span>
+                <span className="step-label">{ROOMS[r].name}</span>
+              </li>
+            );
+          })}
+        </ol>
+
+        <div className="topbar-actions">
+          <div className="timer" title="زمان سپری‌شده از شروع بازی">
+            <span className="timer-icon" aria-hidden="true">
+              ⏱️
+            </span>
+            <span className="timer-value" dir="ltr">
+              {formatTime(elapsed)}
+            </span>
+          </div>
+          <button type="button" className="btn ghost small" onClick={() => setConfirmLeave(true)}>
+            🚪 خروج از بازی
+          </button>
+        </div>
+      </header>
+
+      <div className="game-layout">
+        <main className="game-main">
+          {CurrentRoom ? <CurrentRoom team={team} send={send} lastEvent={team.lastEvent} clientId={clientId} /> : null}
+        </main>
+
+        <aside className="game-side">
+          <div className="card members-mini">
+            <h3 className="side-title">👥 هم‌تیمی‌ها ({team.members.length})</h3>
+            <div className="mini-members">
+              {team.members.map((m) => (
+                <span key={m.id} className="mini-member">
+                  <span className="member-dot" style={{ background: m.color }} aria-hidden="true" />
+                  {m.name}
+                  {m.id === clientId ? ' (شما)' : ''}
+                  {m.id === team.leaderId ? ' 👑' : ''}
+                </span>
+              ))}
+            </div>
+          </div>
+          <ActivityFeed feed={team.feed} />
+        </aside>
+      </div>
+
+      {confirmLeave && (
+        <ConfirmDialog
+          title="از بازی خارج می‌شوی؟"
+          message="اگر تیم را ترک کنی پیشرفت فعلی‌ات از دست می‌رود و به لابی برمی‌گردی. اگر سرگروه باشی، سرگروهی به عضو بعدی منتقل می‌شود."
+          confirmLabel="بله، خارج شو"
+          onConfirm={() => {
+            setConfirmLeave(false);
+            send({ type: 'team:leave' });
+          }}
+          onCancel={() => setConfirmLeave(false)}
+        />
+      )}
+    </div>
+  );
+}
