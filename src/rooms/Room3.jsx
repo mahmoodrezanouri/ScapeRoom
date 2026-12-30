@@ -1,5 +1,6 @@
 import { ROOMS } from '../../shared/content.js';
 import { faDigits } from '../lib/format.js';
+import RoomScene from './Scene.jsx';
 
 const ROOM = ROOMS[3];
 
@@ -22,41 +23,48 @@ function MiniRule() {
 export default function Room3({ team, send }) {
   const { lights, clicks } = team.run.room3;
   const litCount = lights.filter(Boolean).length;
+  const litRatio = (litCount / 9).toFixed(3);
 
   return (
-    <div className="room room3 room-in">
-      <header className="room-head">
-        <div className="room-head-icon" aria-hidden="true">
-          {ROOM.icon}
-        </div>
-        <div>
-          <div className="room-step">
-            اتاق {faDigits(3)} از {faDigits(4)}
-          </div>
-          <h2 className="room-title">{ROOM.name}</h2>
-          <p className="room-goal">🎯 {ROOM.goal}</p>
-        </div>
-      </header>
-      <p className="room-intro">{ROOM.intro}</p>
-
-      <div className="room3-layout">
-        <section className="lamp-stage card">
-          <div className="lamp-grid" role="group" aria-label="شبکهٔ ۳ در ۳ چراغ‌ها">
-            {lights.map((on, i) => (
-              <button
-                key={i}
-                type="button"
-                className={`lamp ${on ? 'on' : 'off'}`}
-                aria-pressed={on}
-                aria-label={`چراغ ${faDigits(i + 1)} — ${on ? 'روشن' : 'خاموش'}`}
-                onClick={() => send({ type: 'room3:click', index: i })}
-              >
-                <span className="lamp-bulb" aria-hidden="true" />
-                <span className="lamp-index" aria-hidden="true">
-                  {faDigits(i + 1)}
-                </span>
-              </button>
-            ))}
+    <RoomScene
+      room={3}
+      icon={ROOM.icon}
+      name={ROOM.name}
+      goal={ROOM.goal}
+      intro={ROOM.intro}
+      img="/rooms/room3.jpg"
+      seed={3}
+      dust={26}
+      vars={{ '--lit': litRatio }}
+    >
+      <div className="r3-stage">
+        <section className="lamp-stage" aria-label="چراغ‌های دیواری اتاق نور">
+          <div className="lamp-wall">
+            <div className="lamp-wall-head">
+              <span aria-hidden="true">💡</span>
+              <span>چراغ‌های دیواری</span>
+              <span className="lamp-wall-count">
+                {faDigits(litCount)} از {faDigits(9)} روشن
+              </span>
+            </div>
+            <div className="lamp-grid" role="group" aria-label="شبکهٔ ۳ در ۳ چراغ‌ها">
+              {lights.map((on, i) => (
+                <button
+                  key={i}
+                  type="button"
+                  className={`lamp ${on ? 'on' : 'off'}`}
+                  aria-pressed={on}
+                  aria-label={`چراغ ${faDigits(i + 1)} — ${on ? 'روشن' : 'خاموش'}`}
+                  onClick={() => send({ type: 'room3:click', index: i })}
+                >
+                  <span className="lamp-bulb" aria-hidden="true" />
+                  <span className="lamp-index" aria-hidden="true">
+                    {faDigits(i + 1)}
+                  </span>
+                </button>
+              ))}
+            </div>
+            <div className="lamp-wall-foot" aria-hidden="true" />
           </div>
           <div className="lamp-readout">
             <span>
@@ -69,7 +77,7 @@ export default function Room3({ team, send }) {
         </section>
 
         <section className="room3-side">
-          <div className="rule-card card">
+          <div className="rule-card rule-board">
             <h3 className="section-title">⚙️ قانون چراغ‌ها</h3>
             <MiniRule />
             <p>
@@ -82,6 +90,6 @@ export default function Room3({ team, send }) {
           </div>
         </section>
       </div>
-    </div>
+    </RoomScene>
   );
 }

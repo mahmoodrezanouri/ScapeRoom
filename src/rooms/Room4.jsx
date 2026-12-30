@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ROOMS, ROOM4_BUTTON_ORDER, ROOM4_ELEMENTS, ROOM4_POEM } from '../../shared/content.js';
 import { faDigits } from '../lib/format.js';
+import RoomScene from './Scene.jsx';
 
 const ROOM = ROOMS[4];
 const BY_ID = Object.fromEntries(ROOM4_ELEMENTS.map((e) => [e.id, e]));
@@ -33,24 +34,23 @@ export default function Room4({ team, send, lastEvent }) {
   const { progress, attempts } = team.run.room4;
 
   return (
-    <div className={`room room4 room-in ${flash === 'bad' ? 'flash-bad' : ''}`}>
-      <header className="room-head">
-        <div className="room-head-icon" aria-hidden="true">
-          {ROOM.icon}
-        </div>
-        <div>
-          <div className="room-step">
-            اتاق {faDigits(4)} از {faDigits(4)}
-          </div>
-          <h2 className="room-title">{ROOM.name}</h2>
-          <p className="room-goal">🎯 {ROOM.goal}</p>
-        </div>
-      </header>
-      <p className="room-intro">{ROOM.intro}</p>
-
-      <div className="room4-layout">
-        <section className={`exit-door-wrap card ${shake ? 'shake' : ''}`}>
+    <RoomScene
+      room={4}
+      icon={ROOM.icon}
+      name={ROOM.name}
+      goal={ROOM.goal}
+      intro={ROOM.intro}
+      img="/rooms/room4.jpg"
+      seed={4}
+      dust={16}
+      className={flash === 'bad' ? 'flash-bad' : ''}
+    >
+      <div className="r4-stage">
+        <section className={`r4-door-wrap exit-door-wrap ${shake ? 'shake' : ''}`} aria-label="دروازهٔ خروج">
           <div className="exit-door">
+            <span className="exit-door-runes" aria-hidden="true">
+              ✦ ✦ ✦
+            </span>
             <div className="exit-sign">🚪 خروج</div>
             <div className="exit-slots">
               {Array.from({ length: 5 }).map((_, i) => {
@@ -67,7 +67,8 @@ export default function Room4({ team, send, lastEvent }) {
                 );
               })}
             </div>
-            <div className="door-knob" aria-hidden="true" />
+            <span className="door-knob" aria-hidden="true" />
+            <span className="exit-door-glow" aria-hidden="true" />
           </div>
 
           <div className="progress-caption">
@@ -80,8 +81,9 @@ export default function Room4({ team, send, lastEvent }) {
           )}
         </section>
 
-        <section className="room4-side">
-          <div className="poem-card card">
+        <section className="room4-side r4-side">
+          <div className="poem-card paper-sheet r4-poem">
+            <span className="paper-tape" aria-hidden="true" />
             <h3 className="section-title">📜 شعر روی در</h3>
             {ROOM4_POEM.map((line, i) => (
               <p key={i} className="poem-line">
@@ -127,6 +129,6 @@ export default function Room4({ team, send, lastEvent }) {
           </div>
         </section>
       </div>
-    </div>
+    </RoomScene>
   );
 }

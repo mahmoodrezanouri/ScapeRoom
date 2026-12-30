@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { ROOMS, ROOM1_DOOR_ORDER, ROOM1_OBJECTS, SHAPES } from '../../shared/content.js';
 import { faDigits, toLatinDigits } from '../lib/format.js';
 import { Modal } from '../components/ui.jsx';
+import RoomScene from './Scene.jsx';
 
 const ROOM = ROOMS[1];
 
@@ -115,23 +116,22 @@ export default function Room1({ team, send, lastEvent }) {
   const openObject = openObjectId ? ROOM1_OBJECTS.find((o) => o.id === openObjectId) : null;
 
   return (
-    <div className={`room room1 room-in ${flash === 'bad' ? 'flash-bad' : ''}`}>
-      <header className="room-head">
-        <div className="room-head-icon" aria-hidden="true">
-          {ROOM.icon}
-        </div>
-        <div>
-          <div className="room-step">
-            اتاق {faDigits(1)} از {faDigits(4)}
+    <RoomScene
+      room={1}
+      icon={ROOM.icon}
+      name={ROOM.name}
+      goal={ROOM.goal}
+      intro={ROOM.intro}
+      img="/rooms/room1.jpg"
+      seed={1}
+      dust={20}
+      className={flash === 'bad' ? 'flash-bad' : ''}
+    >
+      <div className="r1-stage">
+        <section className={`r1-door door-panel ${shake ? 'shake' : ''}`} aria-label="قفل چهاررقمی روی در">
+          <div className="r1-door-crest" aria-hidden="true">
+            ✦
           </div>
-          <h2 className="room-title">{ROOM.name}</h2>
-          <p className="room-goal">🎯 {ROOM.goal}</p>
-        </div>
-      </header>
-      <p className="room-intro">{ROOM.intro}</p>
-
-      <div className="room1-layout">
-        <section className={`door-panel card ${shake ? 'shake' : ''}`}>
           <div className="door-panel-head">
             <span className="lock-icon" aria-hidden="true">
               {pending ? '⏳' : '🔒'}
@@ -229,26 +229,41 @@ export default function Room1({ team, send, lastEvent }) {
           </p>
         </section>
 
-        <section className="objects-panel">
-          <h3 className="section-title">🔍 اشیای سرسرا را بررسی کن</h3>
-          <p className="muted small-note">روی هر شیء بزن تا معمایش را ببینی. حواست باشد هر شیء چه شکلی دارد!</p>
-          <div className="object-grid">
-            {ROOM1_OBJECTS.map((obj) => {
+        <section className="r1-hotspots objects-panel" aria-label="اشیای سرسرا">
+          <div className="r1-hotspot-head">
+            <h3 className="section-title">🔍 اشیای سرسرا را بررسی کن</h3>
+            <p className="muted small-note">
+              روی هر شیء بزن تا معمایش را ببینی. حواست باشد هر شیء چه شکلی دارد!
+            </p>
+          </div>
+
+          <div className="r1-hotspot-layer">
+            {ROOM1_OBJECTS.map((obj, i) => {
               const shape = SHAPES[obj.shape];
               return (
-                <button key={obj.id} type="button" className="object-card" onClick={() => setOpenObjectId(obj.id)}>
+                <button
+                  key={obj.id}
+                  type="button"
+                  className={`object-card hotspot hotspot-${obj.id}`}
+                  style={{ '--hd': `${i * -0.8}s` }}
+                  onClick={() => setOpenObjectId(obj.id)}
+                >
+                  <span className="hotspot-ring" aria-hidden="true" />
                   <span className="object-icon" aria-hidden="true">
                     {obj.icon}
                   </span>
-                  <span className="object-title">{obj.title}</span>
-                  <span className="object-shape">
-                    <span aria-hidden="true">{shape.symbol}</span> {shape.name}
+                  <span className="hotspot-tag">
+                    <span className="object-title">{obj.title}</span>
+                    <span className="object-shape">
+                      <span aria-hidden="true">{shape.symbol}</span> {shape.name}
+                    </span>
                   </span>
                   <span className="object-cta">بررسی ←</span>
                 </button>
               );
             })}
           </div>
+
           <div className="hint-box">
             <strong>💡 راهنما:</strong> {ROOM.hint}
           </div>
@@ -278,6 +293,6 @@ export default function Room1({ team, send, lastEvent }) {
           <p className="muted small-note">رقم این شکل را به خاطر بسپار؛ برای باز کردن قفل به آن نیاز داری.</p>
         </Modal>
       )}
-    </div>
+    </RoomScene>
   );
 }

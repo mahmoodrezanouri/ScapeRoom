@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ROOMS, ROOM2_CLUES, ROOM2_SWITCHES } from '../../shared/content.js';
 import { faDigits } from '../lib/format.js';
+import RoomScene from './Scene.jsx';
 
 const ROOM = ROOMS[2];
 
@@ -33,24 +34,28 @@ export default function Room2({ team, send, lastEvent }) {
   const onCount = ROOM2_SWITCHES.filter((s) => switches[s.id]).length;
 
   return (
-    <div className={`room room2 room-in ${flash === 'bad' ? 'flash-bad' : ''}`}>
-      <header className="room-head">
-        <div className="room-head-icon" aria-hidden="true">
-          {ROOM.icon}
-        </div>
-        <div>
-          <div className="room-step">
-            اتاق {faDigits(2)} از {faDigits(4)}
+    <RoomScene
+      room={2}
+      icon={ROOM.icon}
+      name={ROOM.name}
+      goal={ROOM.goal}
+      intro={ROOM.intro}
+      img="/rooms/room2.jpg"
+      seed={2}
+      dust={18}
+      className={flash === 'bad' ? 'flash-bad' : ''}
+    >
+      <div className="r2-stage">
+        <section className={`r2-breaker switch-panel ${shake ? 'shake' : ''}`} aria-label="پنل کلیدهای برق">
+          <div className="breaker-head">
+            <span className="breaker-bolt" aria-hidden="true">
+              ⚡
+            </span>
+            <div>
+              <h3 className="panel-title">پنل کلیدهای برق</h3>
+              <p className="breaker-sub">پنل برق کتابخانه — با احتیاط</p>
+            </div>
           </div>
-          <h2 className="room-title">{ROOM.name}</h2>
-          <p className="room-goal">🎯 {ROOM.goal}</p>
-        </div>
-      </header>
-      <p className="room-intro">{ROOM.intro}</p>
-
-      <div className="room2-layout">
-        <section className={`switch-panel card ${shake ? 'shake' : ''}`}>
-          <h3 className="panel-title">⚡ پنل کلیدهای برق</h3>
 
           <div className="switches">
             {ROOM2_SWITCHES.map((sw) => {
@@ -99,25 +104,24 @@ export default function Room2({ team, send, lastEvent }) {
           <p className="keyboard-hint">هر عضو تیم می‌تواند کلیدها را روشن و خاموش کند؛ تغییرات برای همه ثبت می‌شود.</p>
         </section>
 
-        <section className="clue-panel">
-          <h3 className="section-title">📝 یادداشت کنار پنل</h3>
-          <ol className="clue-list">
-            {ROOM2_CLUES.map((clue, i) => (
-              <li
-                key={i}
-                className="clue-note"
-                style={{ '--tilt': `${i % 2 === 0 ? '-0.5deg' : '0.5deg'}` }}
-              >
-                <span className="clue-num">{faDigits(i + 1)}</span>
-                <span>{clue}</span>
-              </li>
-            ))}
-          </ol>
+        <section className="r2-clues clue-panel" aria-label="یادداشت کنار پنل">
+          <div className="paper-sheet r2-paper">
+            <span className="paper-tape" aria-hidden="true" />
+            <h3 className="section-title">📝 یادداشت کنار پنل</h3>
+            <ol className="clue-list">
+              {ROOM2_CLUES.map((clue, i) => (
+                <li key={i} className="clue-note">
+                  <span className="clue-num">{faDigits(i + 1)}</span>
+                  <span>{clue}</span>
+                </li>
+              ))}
+            </ol>
+          </div>
           <div className="hint-box">
             <strong>💡 راهنما:</strong> {ROOM.hint}
           </div>
         </section>
       </div>
-    </div>
+    </RoomScene>
   );
 }
