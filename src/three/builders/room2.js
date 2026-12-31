@@ -203,12 +203,6 @@ export function buildRoom2() {
   group.add(note);
   hotspots.push({ id: 'note', object: note, label: 'خواندن یادداشت کنار پنل', type: 'note' });
 
-  /* ── قفسهٔ وسطی که جابه‌جا می‌شود (دکور شمال، بین دو قفسه) ── */
-  const movingShelf = makeBookshelfWall(2.6, 2.6, 0.32);
-  movingShelf.group.position.set(0, 0, -ROOM.d / 2 + 0.2);
-  group.add(movingShelf.group);
-  colliders.push({ min: { x: -1.4, z: -ROOM.d / 2 }, max: { x: 1.4, z: -ROOM.d / 2 + 0.5 } });
-
   const lastSwitchState = {};
 
   return {
