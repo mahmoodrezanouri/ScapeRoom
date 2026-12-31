@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { VICTORY_TEXT } from '../../shared/content.js';
+import { ROOM_ORDER, VICTORY_TEXT } from '../../shared/content.js';
 import { faDigits, formatTime } from '../lib/format.js';
 import Scoreboard from './Scoreboard.jsx';
 import { ConfirmDialog } from './ui.jsx';
@@ -18,7 +18,11 @@ export default function Victory({ team, lobby, clientId, send, nowOffsetRef }) {
   const [confirmLeave, setConfirmLeave] = useState(false);
   const isLeader = team.leaderId === clientId;
   const leader = team.members.find((m) => m.id === team.leaderId);
-  const { room2, room3, room4 } = team.run;
+  const { room3 } = team.run;
+  const totalAttempts = ROOM_ORDER.reduce(
+    (sum, n) => sum + (team.run[`room${n}`]?.attempts || 0),
+    0
+  );
 
   return (
     <div className="page victory-page">
@@ -64,12 +68,12 @@ export default function Victory({ team, lobby, clientId, send, nowOffsetRef }) {
             <span className="stat-label">کلیک چراغ‌ها</span>
           </div>
           <div className="stat-card">
-            <span className="stat-value">{faDigits(room2.attempts)}</span>
-            <span className="stat-label">آزمایش کلیدها</span>
+            <span className="stat-value">{faDigits(totalAttempts)}</span>
+            <span className="stat-label">تلاش در اتاق‌ها</span>
           </div>
           <div className="stat-card">
-            <span className="stat-value">{faDigits(room4.attempts)}</span>
-            <span className="stat-label">تلاش ناموفق در خروج</span>
+            <span className="stat-value">{faDigits(team.run.room14?.attempts || 0)}</span>
+            <span className="stat-label">تلاش ناموفق در دروازه</span>
           </div>
         </div>
 

@@ -2,13 +2,34 @@
 // سرور وضعیت همهٔ تیم‌ها را نگه می‌دارد و هیچ کلاینتی نمی‌تواند مراحل را دور بزند.
 
 import { randomUUID } from 'node:crypto';
-import { HOUSE, ROOM2_SWITCHES, ROOM4_ELEMENTS } from '../shared/content.js';
+import {
+  HOUSE,
+  ROOM2_SWITCHES,
+  ROOM4_ELEMENTS,
+  ROOM5_PLANTS,
+  ROOM6_FLASKS,
+  ROOM9_JARS,
+  ROOM13_NOTES,
+  ROOM14_RUNES,
+} from '../shared/content.js';
 import {
   ROOM1_CODE,
   ROOM4_SOLUTION,
+  ROOM5_SOLUTION,
+  ROOM9_MAX,
+  ROOM10_SOLUTION,
+  ROOM13_SOLUTION,
+  ROOM14_SOLUTION,
   createRun,
   isRoom2Correct,
   isRoom4Correct,
+  isRoom6Correct,
+  isRoom7Correct,
+  isRoom9Correct,
+  isRoom10Correct,
+  isRoom12Correct,
+  isSequenceCorrect,
+  toggleGearPair,
   toggleLights,
 } from './rooms.js';
 
@@ -32,6 +53,11 @@ const PLAYER_COLORS = [
 
 const SWITCH_IDS = ROOM2_SWITCHES.map((s) => s.id);
 const ELEMENT_IDS = ROOM4_ELEMENTS.map((e) => e.id);
+const PLANT_IDS = ROOM5_PLANTS.map((p) => p.id);
+const FLASK_IDS = ROOM6_FLASKS.map((f) => f.id);
+const JAR_IDS = ROOM9_JARS.map((j) => j.id);
+const NOTE_IDS = ROOM13_NOTES.map((n) => n.id);
+const RUNE_IDS = ROOM14_RUNES.map((r) => r.id);
 
 const FA_DIGITS = '۰۱۲۳۴۵۶۷۸۹';
 const AR_DIGITS = '٠١٢٣٤٥٦٧٨٩';
@@ -101,6 +127,14 @@ export function createGame({ send, getUrls }) {
     return ev;
   }
 
+  /** وضعیت قابل‌ارسال اجرای تیم؛ چیدمان پشت آینه‌ها فقط برای آینه‌های بازشده آشکار می‌شود. */
+  function publicRun(run) {
+    const r8 = run.room8;
+    const show = {};
+    for (const i of [...r8.open, ...r8.matched]) show[i] = r8.order[i];
+    return { ...run, room8: { ...r8, order: undefined, show } };
+  }
+
   function publicTeam(team) {
     return {
       id: team.id,
@@ -109,7 +143,7 @@ export function createGame({ send, getUrls }) {
       room: team.room,
       leaderId: team.leaderId,
       members: team.members.map((m) => ({ id: m.id, name: m.name, color: m.color })),
-      run: team.run,
+      run: publicRun(team.run),
       startAt: team.startAt,
       escapeAt: team.escapeAt,
       elapsedMs: team.elapsedMs,
@@ -200,6 +234,36 @@ export function createGame({ send, getUrls }) {
   function freeColor(team) {
     const used = new Set(team.members.map((m) => m.color));
     return PLAYER_COLORS.find((c) => !used.has(c)) || PLAYER_COLORS[team.members.length % PLAYER_COLORS.length];
+  }
+
+  /** حل‌شدن یک اتاق میانی: رویداد موفقیت، رفتن به اتاق بعد و همگام‌سازی. */
+  function solvedRoom(team, roomNumber, eventKind, text) {
+    team.room = roomNumber + 1;
+    pushEvent(team, eventKind, 'good', text);
+    sendTeam(team);
+    broadcastLobby();
+  }
+
+  /** فرار نهایی از اتاق آخر. */
+  function finishEscape(team, eventKind, text) {
+    const now = Date.now();
+    team.status = 'escaped';
+    team.escapeAt = now;
+    team.elapsedMs = Math.max(0, now - team.startAt);
+    results.push({
+      teamId: team.id,
+      name: team.name,
+      elapsedMs: team.elapsedMs,
+      escapedAt: now,
+      membersCount: team.members.length,
+    });
+    if (results.length > RESULT_LIMIT) {
+      results.sort((a, b) => a.escapedAt - b.escapedAt);
+      results = results.slice(results.length - RESULT_LIMIT);
+    }
+    pushEvent(team, eventKind, 'gold', text);
+    sendTeam(team);
+    broadcastLobby();
   }
 
   // ── هندلرها: تیم ──────────────────────────────────────────────────────
@@ -461,25 +525,8 @@ export function createGame({ send, getUrls }) {
     }
 
     if (isRoom4Correct(room.progress)) {
-      const now = Date.now();
       room.solved = true;
-      team.status = 'escaped';
-      team.escapeAt = now;
-      team.elapsedMs = Math.max(0, now - team.startAt);
-      results.push({
-        teamId: team.id,
-        name: team.name,
-        elapsedMs: team.elapsedMs,
-        escapedAt: now,
-        membersCount: team.members.length,
-      });
-      if (results.length > RESULT_LIMIT) {
-        results.sort((a, b) => a.escapedAt - b.escapedAt);
-        results = results.slice(results.length - RESULT_LIMIT);
-      }
-      pushEvent(team, 'r4-escaped', 'gold', `🎉 دروازه باز شد! تیم «${team.name}» از خانهٔ معما فرار کرد!`);
-      sendTeam(team);
-      broadcastLobby();
+      solvedRoom(team, 4, 'r4-solved', 'دروازهٔ بخش قدیمی باز شد! پله‌ها شما را به گلخانهٔ جادویی بردند. 🌿');
     } else {
       room.progress = [];
       room.attempts += 1;
@@ -497,6 +544,263 @@ export function createGame({ send, getUrls }) {
     sendTeam(team);
   }
 
+  // ── هندلر مشترک معماهای ترتیبی (اتاق‌های ۵، ۱۳، ۱۴) ───────────────────
+
+  function makeSequenceHandlers(roomNumber, stateKey, validIds, solution, eventPrefix, successText) {
+    return {
+      press(clientId, msg) {
+        const team = playingContext(clientId, roomNumber);
+        if (!team) return;
+        const room = team.run[stateKey];
+        if (room.solved) return;
+        const id = msg.id;
+        if (!validIds.includes(id)) return;
+        if (room.progress.includes(id)) return;
+
+        room.progress.push(id);
+        const isPrefix = room.progress.every((item, i) => item === solution[i]);
+
+        if (isPrefix && room.progress.length === solution.length) {
+          room.solved = true;
+          solvedRoom(team, roomNumber, `${eventPrefix}-solved`, successText);
+        } else if (!isPrefix) {
+          room.progress = [];
+          room.attempts += 1;
+          pushEvent(team, `${eventPrefix}-wrong`, 'bad', 'ترتیب درست نبود؛ دوباره از اول امتحان کنید.');
+          sendTeam(team);
+        } else {
+          sendTeam(team);
+        }
+      },
+    };
+  }
+
+  const room5Handlers = makeSequenceHandlers(
+    5,
+    'room5',
+    PLANT_IDS,
+    ROOM5_SOLUTION,
+    'r5',
+    'گل‌ها شکفتند! پله‌های پنهان به آزمایشگاه کیمیاگری رسیدند. ⚗️'
+  );
+  const room13Handlers = makeSequenceHandlers(
+    13,
+    'room13',
+    NOTE_IDS,
+    ROOM13_SOLUTION,
+    'r13',
+    'نغمهٔ ستارگان طنین انداخت و درِ تالار موسیقی باز شد! 🎵'
+  );
+
+  function handleRoom14Press(clientId, msg) {
+    const team = playingContext(clientId, 14);
+    if (!team) return;
+    const room = team.run.room14;
+    if (room.solved) return;
+    const id = msg.id;
+    if (!RUNE_IDS.includes(id)) return;
+    if (room.progress.includes(id)) return;
+
+    room.progress.push(id);
+    const isPrefix = room.progress.every((item, i) => item === ROOM14_SOLUTION[i]);
+
+    if (isPrefix && room.progress.length === ROOM14_SOLUTION.length) {
+      room.solved = true;
+      finishEscape(team, 'r14-escaped', `🎉 دروازهٔ ستارگان باز شد! تیم «${team.name}» از خانهٔ معما فرار کرد!`);
+    } else if (!isPrefix) {
+      room.progress = [];
+      room.attempts += 1;
+      pushEvent(team, 'r14-wrong', 'bad', 'ترتیب رون‌ها درست نبود؛ دوباره از اول امتحان کنید.');
+      sendTeam(team);
+    } else {
+      sendTeam(team);
+    }
+  }
+
+  // ── هندلرهای اتاق ۶: آزمایشگاه کیمیاگری ───────────────────────────────
+
+  function handleRoom6Toggle(clientId, msg) {
+    const team = playingContext(clientId, 6);
+    if (!team) return;
+    const room = team.run.room6;
+    if (room.solved) return;
+    const id = msg.id;
+    if (!FLASK_IDS.includes(id)) return;
+    room.flasks[id] = !room.flasks[id];
+    sendTeam(team);
+  }
+
+  function handleRoom6Test(clientId) {
+    const team = playingContext(clientId, 6);
+    if (!team) return;
+    const room = team.run.room6;
+    if (room.solved) return;
+    if (throttled(team, 'room6-test', 450)) return sendError(clientId, 'کمی صبر کن و دوباره تلاش کن.');
+    room.attempts += 1;
+    if (isRoom6Correct(room.flasks)) {
+      room.solved = true;
+      solvedRoom(team, 6, 'r6-solved', 'معجون جاودانگی درست شد! درِ آزمایشگاه باز شد و به کارگاه ساعت‌سازی رسیدید. 🕰️');
+    } else {
+      pushEvent(team, 'r6-wrong', 'bad', 'معجون درست نشد؛ ترکیب شیشه‌ها اشتباه است.');
+      sendTeam(team);
+    }
+  }
+
+  // ── هندلرهای اتاق ۷: کارگاه ساعت‌سازی ─────────────────────────────────
+
+  function handleRoom7Turn(clientId, msg) {
+    const team = playingContext(clientId, 7);
+    if (!team) return;
+    const room = team.run.room7;
+    if (room.solved) return;
+    const index = clampInt(msg.index, 0, room.dials.length - 1);
+    if (index === null) return;
+    room.dials[index] = (room.dials[index] % 12) + 1;
+    sendTeam(team);
+  }
+
+  function handleRoom7Test(clientId) {
+    const team = playingContext(clientId, 7);
+    if (!team) return;
+    const room = team.run.room7;
+    if (room.solved) return;
+    if (throttled(team, 'room7-test', 450)) return sendError(clientId, 'کمی صبر کن و دوباره تلاش کن.');
+    room.attempts += 1;
+    if (isRoom7Correct(room.dials)) {
+      room.solved = true;
+      solvedRoom(team, 7, 'r7-solved', 'ساعت‌ها هم‌زمان زنگ زدند! درِ کارگاه به گالری آینه‌ها باز شد. 🪞');
+    } else {
+      pushEvent(team, 'r7-wrong', 'bad', 'عقربه‌ها روی زمان درست نیستند؛ دوباره تنظیم کن.');
+      sendTeam(team);
+    }
+  }
+
+  // ── هندلرهای اتاق ۸: گالری آینه‌ها ─────────────────────────────────────
+
+  function handleRoom8Flip(clientId, msg) {
+    const team = playingContext(clientId, 8);
+    if (!team) return;
+    const room = team.run.room8;
+    if (room.solved) return;
+    const index = clampInt(msg.index, 0, room.order.length - 1);
+    if (index === null) return;
+    if (room.matched.includes(index) || room.open.includes(index)) return;
+
+    if (room.open.length >= 2) room.open = [];
+    room.open.push(index);
+
+    if (room.open.length === 2) {
+      const [a, b] = room.open;
+      room.attempts += 1;
+      if (room.order[a] === room.order[b]) {
+        room.matched.push(a, b);
+        room.open = [];
+        if (room.matched.length === room.order.length) {
+          room.solved = true;
+          solvedRoom(team, 8, 'r8-solved', 'هر سه جفت آینه پیدا شد! درِ پشت آینه به آشپزخانهٔ جادو باز شد. 🍲');
+          return;
+        }
+      }
+    }
+    sendTeam(team);
+  }
+
+  // ── هندلرهای اتاق ۹: آشپزخانهٔ جادو ───────────────────────────────────
+
+  function handleRoom9Add(clientId, msg) {
+    const team = playingContext(clientId, 9);
+    if (!team) return;
+    const room = team.run.room9;
+    if (room.solved) return;
+    const id = msg.id;
+    if (!JAR_IDS.includes(id)) return;
+    room.jars[id] = (room.jars[id] + 1) % (ROOM9_MAX + 1);
+    sendTeam(team);
+  }
+
+  function handleRoom9Cook(clientId) {
+    const team = playingContext(clientId, 9);
+    if (!team) return;
+    const room = team.run.room9;
+    if (room.solved) return;
+    if (throttled(team, 'room9-cook', 450)) return sendError(clientId, 'کمی صبر کن و دوباره تلاش کن.');
+    room.attempts += 1;
+    if (isRoom9Correct(room.jars)) {
+      room.solved = true;
+      solvedRoom(team, 9, 'r9-solved', 'سوپ جادویی آماده شد! درِ آشپزخانه به رصدخانه باز شد. 🔭');
+    } else {
+      pushEvent(team, 'r9-wrong', 'bad', 'دستور پخت درست نیست؛ پیمانه‌ها را دوباره اندازه کن.');
+      sendTeam(team);
+    }
+  }
+
+  // ── هندلرهای اتاق ۱۰: رصدخانه ─────────────────────────────────────────
+
+  function handleRoom10Toggle(clientId, msg) {
+    const team = playingContext(clientId, 10);
+    if (!team) return;
+    const room = team.run.room10;
+    if (room.solved) return;
+    const index = clampInt(msg.index, 0, room.stars.length - 1);
+    if (index === null) return;
+    room.stars[index] = !room.stars[index];
+    room.moves += 1;
+    if (isRoom10Correct(room.stars)) {
+      room.solved = true;
+      solvedRoom(team, 10, 'r10-solved', 'صورت فلکی صلیب ستارگان درخشید! پله‌های سنگی به سیاه‌چال باز شدند. ⛓️');
+    } else {
+      sendTeam(team);
+    }
+  }
+
+  // ── هندلرهای اتاق ۱۱: سیاه‌چال ─────────────────────────────────────────
+
+  function handleRoom11Toggle(clientId, msg) {
+    const team = playingContext(clientId, 11);
+    if (!team) return;
+    const room = team.run.room11;
+    if (room.solved) return;
+    const index = clampInt(msg.index, 0, room.gears.length - 1);
+    if (index === null) return;
+    room.gears = toggleGearPair(room.gears, index);
+    room.moves += 1;
+    if (room.gears.every(Boolean)) {
+      room.solved = true;
+      solvedRoom(team, 11, 'r11-solved', 'همهٔ چرخ‌دنده‌ها درگیر شدند و دروازهٔ آهنی بالا رفت! معبد گمشده در پیش است. 🏛️');
+    } else {
+      sendTeam(team);
+    }
+  }
+
+  // ── هندلرهای اتاق ۱۲: معبد گمشده ──────────────────────────────────────
+
+  function handleRoom12Turn(clientId, msg) {
+    const team = playingContext(clientId, 12);
+    if (!team) return;
+    const room = team.run.room12;
+    if (room.solved) return;
+    const index = clampInt(msg.index, 0, room.totems.length - 1);
+    if (index === null) return;
+    room.totems[index] = (room.totems[index] + 1) % 3;
+    sendTeam(team);
+  }
+
+  function handleRoom12Test(clientId) {
+    const team = playingContext(clientId, 12);
+    if (!team) return;
+    const room = team.run.room12;
+    if (room.solved) return;
+    if (throttled(team, 'room12-test', 450)) return sendError(clientId, 'کمی صبر کن و دوباره تلاش کن.');
+    room.attempts += 1;
+    if (isRoom12Correct(room.totems)) {
+      room.solved = true;
+      solvedRoom(team, 12, 'r12-solved', 'نشان توتم‌ها درست شد و سنگ خورشید درخشید! راه به تالار موسیقی باز شد. 🎵');
+    } else {
+      pushEvent(team, 'r12-wrong', 'bad', 'نشان توتم‌ها با کتیبه هماهنگ نیست؛ دوباره بچرخان.');
+      sendTeam(team);
+    }
+  }
+
   // ── مسیریابی پیام‌ها ──────────────────────────────────────────────────
 
   const handlers = {
@@ -511,6 +815,20 @@ export function createGame({ send, getUrls }) {
     'room3:click': handleRoom3Click,
     'room4:press': handleRoom4Press,
     'room4:clear': handleRoom4Clear,
+    'room5:press': room5Handlers.press,
+    'room6:toggle': handleRoom6Toggle,
+    'room6:test': handleRoom6Test,
+    'room7:turn': handleRoom7Turn,
+    'room7:test': handleRoom7Test,
+    'room8:flip': handleRoom8Flip,
+    'room9:add': handleRoom9Add,
+    'room9:cook': handleRoom9Cook,
+    'room10:toggle': handleRoom10Toggle,
+    'room11:toggle': handleRoom11Toggle,
+    'room12:turn': handleRoom12Turn,
+    'room12:test': handleRoom12Test,
+    'room13:press': room13Handlers.press,
+    'room14:press': handleRoom14Press,
   };
 
   function onConnect(clientId, urls) {

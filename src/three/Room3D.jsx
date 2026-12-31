@@ -5,8 +5,33 @@ import { buildRoom1 } from './builders/room1.js';
 import { buildRoom2 } from './builders/room2.js';
 import { buildRoom3 } from './builders/room3.js';
 import { buildRoom4 } from './builders/room4.js';
+import { buildRoom5 } from './builders/room5.js';
+import { buildRoom6 } from './builders/room6.js';
+import { buildRoom7 } from './builders/room7.js';
+import { buildRoom8 } from './builders/room8.js';
+import { buildRoom9 } from './builders/room9.js';
+import { buildRoom10 } from './builders/room10.js';
+import { buildRoom11 } from './builders/room11.js';
+import { buildRoom12 } from './builders/room12.js';
+import { buildRoom13 } from './builders/room13.js';
+import { buildRoom14 } from './builders/room14.js';
 
-const BUILDERS = { 1: buildRoom1, 2: buildRoom2, 3: buildRoom3, 4: buildRoom4 };
+const BUILDERS = {
+  1: buildRoom1,
+  2: buildRoom2,
+  3: buildRoom3,
+  4: buildRoom4,
+  5: buildRoom5,
+  6: buildRoom6,
+  7: buildRoom7,
+  8: buildRoom8,
+  9: buildRoom9,
+  10: buildRoom10,
+  11: buildRoom11,
+  12: buildRoom12,
+  13: buildRoom13,
+  14: buildRoom14,
+};
 const PLAYER_H = 1.58;
 const PLAYER_R = 0.34;
 const SPEED = 3.1;

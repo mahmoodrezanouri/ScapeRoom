@@ -333,6 +333,43 @@
   color: #d8cba8;
 }
 
+.hud-chip.chip-on {
+  border-color: rgba(52, 211, 153, 0.45);
+  color: #a7f3d0;
+}
+
+/* ── الگوی ستارگان در مودال نشانهٔ رصدخانه ── */
+
+.clue-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 44px);
+  gap: 6px;
+  justify-content: center;
+  margin: 4px auto 14px;
+  padding: 10px;
+  border-radius: 14px;
+  background: rgba(8, 12, 28, 0.6);
+  border: 1px solid rgba(148, 163, 255, 0.22);
+  width: max-content;
+}
+
+.clue-star {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  font-size: 1.3rem;
+  color: rgba(148, 163, 255, 0.35);
+  background: rgba(148, 163, 255, 0.05);
+}
+
+.clue-star.on {
+  color: #ffe08a;
+  background: rgba(245, 185, 66, 0.16);
+  box-shadow: 0 0 16px -4px rgba(245, 185, 66, 0.7);
+}
+
 /* ── اهرم لمسی ── */
 
 .r3d-joystick {

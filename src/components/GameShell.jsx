@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ROOMS, ROOM_ORDER } from '../../shared/content.js';
 import { formatTime } from '../lib/format.js';
 import ActivityFeed from './ActivityFeed.jsx';
@@ -7,8 +7,33 @@ import Room1 from '../rooms/Room1.jsx';
 import Room2 from '../rooms/Room2.jsx';
 import Room3 from '../rooms/Room3.jsx';
 import Room4 from '../rooms/Room4.jsx';
+import Room5 from '../rooms/Room5.jsx';
+import Room6 from '../rooms/Room6.jsx';
+import Room7 from '../rooms/Room7.jsx';
+import Room8 from '../rooms/Room8.jsx';
+import Room9 from '../rooms/Room9.jsx';
+import Room10 from '../rooms/Room10.jsx';
+import Room11 from '../rooms/Room11.jsx';
+import Room12 from '../rooms/Room12.jsx';
+import Room13 from '../rooms/Room13.jsx';
+import Room14 from '../rooms/Room14.jsx';
 
-const ROOM_COMPONENTS = { 1: Room1, 2: Room2, 3: Room3, 4: Room4 };
+const ROOM_COMPONENTS = {
+  1: Room1,
+  2: Room2,
+  3: Room3,
+  4: Room4,
+  5: Room5,
+  6: Room6,
+  7: Room7,
+  8: Room8,
+  9: Room9,
+  10: Room10,
+  11: Room11,
+  12: Room12,
+  13: Room13,
+  14: Room14,
+};
 
 function useElapsed(team, nowOffsetRef) {
   const [, setTick] = useState(0);
@@ -27,6 +52,14 @@ export default function GameShell({ team, clientId, send, nowOffsetRef }) {
   const [confirmLeave, setConfirmLeave] = useState(false);
   const elapsed = useElapsed(team, nowOffsetRef);
   const CurrentRoom = ROOM_COMPONENTS[team.room];
+  const stepperRef = useRef(null);
+
+  useEffect(() => {
+    const el = stepperRef.current?.querySelector('.step.current');
+    if (el && typeof el.scrollIntoView === 'function') {
+      el.scrollIntoView({ block: 'nearest', inline: 'center' });
+    }
+  }, [team.room]);
 
   return (
     <div className="game-shell">
@@ -41,7 +74,7 @@ export default function GameShell({ team, clientId, send, nowOffsetRef }) {
           </div>
         </div>
 
-        <ol className="stepper" aria-label="مراحل خانه">
+        <ol className="stepper" aria-label="مراحل خانه" ref={stepperRef}>
           {ROOM_ORDER.map((r) => {
             const state = r < team.room ? 'done' : r === team.room ? 'current' : 'todo';
             return (

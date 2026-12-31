@@ -292,7 +292,7 @@ async function main() {
     ok(snap.run.room3.clicks === 7, 'شمارندهٔ کلیک‌ها باید ۷ باشد');
     ok(snap.lastEvent.kind === 'r3-solved', 'رویداد حل اتاق ۳ ثبت شود');
 
-    // ── اتاق ۴: ترتیب اشتباه، سپس ترتیب درست ──
+    // ── اتاق ۴: ترتیب اشتباه، سپس ترتیب درست (انتقال به اتاق ۵) ──
     for (const [idx, symbol] of ['soil', 'water', 'sun', 'wind'].entries()) {
       pTeam = a.team((t) => t.run.room4.progress.length === idx + 1, `room4 progress ${idx + 1}`);
       a.send({ type: 'room4:press', symbol });
@@ -313,16 +313,235 @@ async function main() {
       snap = (await pTeam).team;
     }
 
+    pTeam = a.team((t) => t.room === 5, 'room4 solved -> room5');
+    b.send({ type: 'room4:press', symbol: 'wind' });
+    snap = (await pTeam).team;
+    ok(snap.room === 5 && snap.status === 'playing', 'ترتیب درست اتاق ۴ باید به اتاق ۵ برود نه فرار');
+    ok(snap.run.room4.solved === true && snap.lastEvent.kind === 'r4-solved', 'رویداد حل اتاق ۴ ثبت شود');
+    ok(server.game.stats().results === 0, 'تا اتاق ۱۴ نباید نتیجه‌ای در لیدربورد ثبت شود');
+    ok(snap.run.room5.progress.length === 0 && snap.run.room6.attempts === 0, 'اتاق‌های جدید باید تازه شروع شوند');
+
+    // ── اتاق ۵: گلخانهٔ جادویی (ترتیب گلدان‌ها) ──
+    pTeam = a.team((t) => t.run.room5.progress.length === 1, 'room5 prefix');
+    a.send({ type: 'room5:press', id: 'daffodil' });
+    snap = (await pTeam).team;
+    ok(snap.run.room5.progress[0] === 'daffodil', 'اولین گل درست باید ثبت شود');
+    // ارسال دوبارهٔ همان گل نباید پیشرفت را جلو ببرد
+    a.send({ type: 'room5:press', id: 'daffodil' });
+
+    pTeam = b.team((t) => t.lastEvent?.kind === 'r5-wrong', 'room5 wrong');
+    a.send({ type: 'room5:press', id: 'lily' });
+    snap = (await pTeam).team;
+    ok(snap.room === 5 && snap.run.room5.progress.length === 0 && snap.run.room5.attempts === 1, 'ترتیب اشتباه در اتاق ۵ باید پیشرفت را پاک کند');
+
+    for (const [i, id] of ['daffodil', 'tulip', 'lily'].entries()) {
+      pTeam = b.team((t) => t.run.room5.progress.length === i + 1, `room5 progress ${i + 1}`);
+      a.send({ type: 'room5:press', id });
+      snap = (await pTeam).team;
+    }
+    pTeam = a.team((t) => t.room === 6, 'room5 solved');
+    b.send({ type: 'room5:press', id: 'rose' });
+    snap = (await pTeam).team;
+    ok(snap.run.room5.solved === true && snap.lastEvent.kind === 'r5-solved', 'ترتیب درست گلدان‌ها باید اتاق ۵ را حل کند');
+
+    // ── اتاق ۶: آزمایشگاه کیمیاگری (شیشه‌ها + آزمایش) ──
+    pTeam = a.team((t) => t.lastEvent?.kind === 'r6-wrong', 'room6 wrong');
+    b.send({ type: 'room6:test' });
+    snap = (await pTeam).team;
+    ok(snap.room === 6 && snap.run.room6.attempts === 1, 'ترکیب خالی شیشه‌ها نباید درست باشد');
+
+    await sleep(480);
+    for (const id of ['red', 'green', 'purple']) {
+      pTeam = b.team((t) => t.run.room6.flasks[id] === true, `room6 flask ${id}`);
+      a.send({ type: 'room6:toggle', id });
+      await pTeam;
+    }
+    pTeam = a.team((t) => t.room === 7, 'room6 solved');
+    b.send({ type: 'room6:test' });
+    snap = (await pTeam).team;
+    ok(snap.room === 7 && snap.run.room6.solved === true && snap.lastEvent.kind === 'r6-solved', 'شیشه‌های درست + آزمایش باید اتاق ۶ را حل کند');
+
+    // ── اتاق ۷: کارگاه ساعت‌سازی (۳، ۹، ۶) ──
+    pTeam = a.team((t) => t.lastEvent?.kind === 'r7-wrong', 'room7 wrong');
+    b.send({ type: 'room7:test' });
+    snap = (await pTeam).team;
+    ok(snap.room === 7 && snap.run.room7.attempts === 1, 'ساعت‌های اولیه نباید درست باشند');
+
+    await sleep(480);
+    for (const [index, count] of [[0, 2], [1, 8], [2, 5]]) {
+      for (let k = 1; k <= count; k += 1) {
+        pTeam = b.team((t) => t.run.room7.dials[index] === (k % 12) + 1, `room7 dial ${index} turn ${k}`);
+        a.send({ type: 'room7:turn', index });
+        await pTeam;
+      }
+    }
+    pTeam = a.team((t) => t.room === 8, 'room7 solved');
+    a.send({ type: 'room7:test' });
+    snap = (await pTeam).team;
+    ok(snap.room === 8 && snap.run.room7.solved === true && snap.lastEvent.kind === 'r7-solved', 'تنظیم ساعت‌ها روی ۳، ۹ و ۶ باید اتاق ۷ را حل کند');
+    ok(snap.run.room7.dials.join(',') === '3,9,6', 'عقربه‌ها باید روی ۳، ۹ و ۶ بایستند');
+
+    // ── اتاق ۸: گالری آینه‌ها (بازی حافظه) ──
+    ok(snap.run.room8.order === undefined && Object.keys(snap.run.room8.show).length === 0, 'چیدمان پشت آینه‌ها نباید قبل از باز شدن افشا شود');
+    pTeam = b.team((t) => t.run.room8.open.length === 1, 'room8 flip 0');
+    a.send({ type: 'room8:flip', index: 0 });
+    snap = (await pTeam).team;
+    ok(snap.run.room8.order === undefined && Object.keys(snap.run.room8.show).join(',') === '0', 'فقط آینهٔ بازشده باید در وضعیت عمومی دیده شود');
+    ok(snap.run.room8.show[0] === 'moon', 'آینهٔ ۰ باید ماه باشد');
+
+    pTeam = b.team((t) => t.run.room8.attempts === 1 && t.run.room8.open.length === 2, 'room8 mismatch');
+    a.send({ type: 'room8:flip', index: 1 });
+    snap = (await pTeam).team;
+    ok(snap.room === 8 && snap.run.room8.matched.length === 0 && snap.run.room8.open.join(',') === '0,1', 'جفت ناهماهنگ باید باز بماند و جفتی ثبت نشود');
+
+    pTeam = b.team((t) => t.run.room8.open.length === 1 && t.run.room8.open[0] === 3, 'room8 flip 3');
+    a.send({ type: 'room8:flip', index: 3 });
+    snap = (await pTeam).team;
+    ok(Object.keys(snap.run.room8.show).join(',') === '3', 'با شروع جفت جدید فقط نشان آینه‌های بازشده آشکار می‌شود');
+
+    pTeam = b.team((t) => t.run.room8.matched.length === 2 && t.run.room8.open.length === 0, 'room8 pair moon');
+    a.send({ type: 'room8:flip', index: 0 });
+    snap = (await pTeam).team;
+    ok(snap.run.room8.matched.slice().sort().join(',') === '0,3', 'جفت ماه باید پیدا شود');
+
+    pTeam = b.team((t) => t.run.room8.open.length === 1 && t.run.room8.open[0] === 1, 'room8 flip 1');
+    a.send({ type: 'room8:flip', index: 1 });
+    await pTeam;
+    pTeam = b.team((t) => t.run.room8.matched.length === 4, 'room8 pair sun');
+    a.send({ type: 'room8:flip', index: 5 });
+    snap = (await pTeam).team;
+    ok(snap.run.room8.matched.slice().sort().join(',') === '0,1,3,5', 'جفت خورشید باید پیدا شود');
+    ok(snap.room === 8 && snap.run.room8.matched.length < 6, 'بعد از دو جفت هنوز نباید اتاق عوض شود');
+
+    pTeam = b.team((t) => t.run.room8.open.length === 1 && t.run.room8.open[0] === 2, 'room8 flip 2');
+    a.send({ type: 'room8:flip', index: 2 });
+    await pTeam;
+    pTeam = a.team((t) => t.room === 9, 'room8 solved');
+    b.send({ type: 'room8:flip', index: 4 });
+    snap = (await pTeam).team;
+    ok(snap.room === 9 && snap.run.room8.solved === true && snap.lastEvent.kind === 'r8-solved', 'پیدا کردن هر سه جفت باید اتاق ۸ را حل کند');
+    ok(snap.run.room8.attempts === 4, 'شمارندهٔ نوبت‌های آینه باید ۴ باشد');
+
+    // ── اتاق ۹: آشپزخانهٔ جادو (پیمانه‌ها + پختن) ──
+    pTeam = a.team((t) => t.lastEvent?.kind === 'r9-wrong', 'room9 wrong');
+    b.send({ type: 'room9:cook' });
+    snap = (await pTeam).team;
+    ok(snap.room === 9 && snap.run.room9.attempts === 1, 'دیگ خالی نباید سوپ درست کند');
+
+    await sleep(480);
+    for (const [id, count] of [['salt', 2], ['pepper', 1], ['flour', 3]]) {
+      for (let k = 1; k <= count; k += 1) {
+        pTeam = b.team((t) => t.run.room9.jars[id] === k, `room9 ${id} ${k}`);
+        a.send({ type: 'room9:add', id });
+        await pTeam;
+      }
+    }
+    // پیمانهٔ چهارم باید سبو را به صفر برگرداند
+    for (let k = 1; k <= 4; k += 1) {
+      pTeam = b.team((t) => t.run.room9.jars.honey === (k % 4), `room9 honey cycle ${k}`);
+      a.send({ type: 'room9:add', id: 'honey' });
+      await pTeam;
+    }
+    pTeam = a.team((t) => t.room === 10, 'room9 solved');
+    b.send({ type: 'room9:cook' });
+    snap = (await pTeam).team;
+    ok(snap.room === 10 && snap.run.room9.solved === true && snap.lastEvent.kind === 'r9-solved', 'پیمانه‌های درست + پختن باید اتاق ۹ را حل کند');
+
+    // ── اتاق ۱۰: رصدخانه (ستارگان ۳×۳) ──
+    pTeam = b.team((t) => t.run.room10.stars[0] === true, 'room10 star 0 on');
+    a.send({ type: 'room10:toggle', index: 0 });
+    snap = (await pTeam).team;
+    ok(snap.room === 10, 'یک ستاره به‌تنهایی نباید اتاق ۱۰ را حل کند');
+    pTeam = b.team((t) => t.run.room10.stars[0] === false, 'room10 star 0 off');
+    a.send({ type: 'room10:toggle', index: 0 });
+    await pTeam;
+
+    for (const index of [0, 2, 4, 6]) {
+      pTeam = b.team((t) => t.run.room10.stars[index] === true, `room10 star ${index}`);
+      a.send({ type: 'room10:toggle', index });
+      await pTeam;
+    }
+    pTeam = a.team((t) => t.room === 11, 'room10 solved');
+    b.send({ type: 'room10:toggle', index: 8 });
+    snap = (await pTeam).team;
+    ok(snap.room === 11 && snap.run.room10.solved === true && snap.lastEvent.kind === 'r10-solved', 'الگوی صلیب ستارگان باید اتاق ۱۰ را حل کند');
+    ok(snap.run.room10.stars.every((v, i) => v === (i % 2 === 0)), 'فقط چهار گوشه و مرکز باید روشن بمانند');
+
+    // ── اتاق ۱۱: سیاه‌چال (چرخ‌دنده‌های درهم) ──
+    pTeam = b.team((t) => t.run.room11.gears[1] === true, 'room11 toggle 1');
+    a.send({ type: 'room11:toggle', index: 1 });
+    snap = (await pTeam).team;
+    ok(snap.room === 11 && snap.run.room11.gears.join(',') === 'true,true,false,false', 'هر چرخ‌دنده باید خودش و همسایه‌اش را عوض کند');
+    pTeam = a.team((t) => t.room === 12, 'room11 solved');
+    b.send({ type: 'room11:toggle', index: 2 });
+    snap = (await pTeam).team;
+    ok(snap.room === 12 && snap.run.room11.solved === true && snap.lastEvent.kind === 'r11-solved', 'درگیر شدن هر چهار چرخ‌دنده باید اتاق ۱۱ را حل کند');
+
+    // ── اتاق ۱۲: معبد گمشده (توتم‌ها + سنگ خورشید) ──
+    pTeam = a.team((t) => t.lastEvent?.kind === 'r12-wrong', 'room12 wrong');
+    b.send({ type: 'room12:test' });
+    snap = (await pTeam).team;
+    ok(snap.room === 12 && snap.run.room12.attempts === 1, 'توتم‌های اولیه نباید درست باشند');
+
+    await sleep(480);
+    pTeam = b.team((t) => t.run.room12.totems[1] === 1, 'room12 totem 1');
+    a.send({ type: 'room12:turn', index: 1 });
+    await pTeam;
+    for (let k = 1; k <= 2; k += 1) {
+      pTeam = b.team((t) => t.run.room12.totems[2] === k, `room12 totem 2 turn ${k}`);
+      a.send({ type: 'room12:turn', index: 2 });
+      await pTeam;
+    }
+    pTeam = a.team((t) => t.room === 13, 'room12 solved');
+    b.send({ type: 'room12:test' });
+    snap = (await pTeam).team;
+    ok(snap.room === 13 && snap.run.room12.solved === true && snap.lastEvent.kind === 'r12-solved', 'نشان درست توتم‌ها باید اتاق ۱۲ را حل کند');
+    ok(snap.run.room12.totems.join(',') === '0,1,2,0', 'توتم‌ها باید روی ماه، خورشید، ستاره، ماه بایستند');
+
+    // ── اتاق ۱۳: تالار موسیقی (نت‌ها) ──
+    pTeam = b.team((t) => t.run.room13.progress.length === 1, 'room13 prefix');
+    a.send({ type: 'room13:press', id: 'mi' });
+    await pTeam;
+    pTeam = a.team((t) => t.lastEvent?.kind === 'r13-wrong', 'room13 wrong');
+    b.send({ type: 'room13:press', id: 'do' });
+    snap = (await pTeam).team;
+    ok(snap.room === 13 && snap.run.room13.progress.length === 0 && snap.run.room13.attempts === 1, 'نت اشتباه باید نغمه را از اول شروع کند');
+
+    for (const [i, id] of ['mi', 're', 'do', 'sol'].entries()) {
+      pTeam = b.team((t) => t.run.room13.progress.length === i + 1, `room13 progress ${i + 1}`);
+      a.send({ type: 'room13:press', id });
+      await pTeam;
+    }
+    pTeam = a.team((t) => t.room === 14, 'room13 solved');
+    b.send({ type: 'room13:press', id: 'fa' });
+    snap = (await pTeam).team;
+    ok(snap.room === 14 && snap.run.room13.solved === true && snap.lastEvent.kind === 'r13-solved', 'نغمهٔ درست باید اتاق ۱۳ را حل کند');
+
+    // ── اتاق ۱۴: دروازهٔ ستارگان (رون‌ها → فرار نهایی) ──
+    pTeam = b.team((t) => t.run.room14.progress.length === 1, 'room14 prefix');
+    a.send({ type: 'room14:press', id: 'moon' });
+    await pTeam;
+    pTeam = a.team((t) => t.lastEvent?.kind === 'r14-wrong', 'room14 wrong');
+    b.send({ type: 'room14:press', id: 'bolt' });
+    snap = (await pTeam).team;
+    ok(snap.room === 14 && snap.status === 'playing' && snap.run.room14.progress.length === 0 && snap.run.room14.attempts === 1, 'ترتیب اشتباه رون‌ها نباید باعث فرار شود');
+
+    for (const [i, id] of ['moon', 'sun', 'star'].entries()) {
+      pTeam = b.team((t) => t.run.room14.progress.length === i + 1, `room14 progress ${i + 1}`);
+      a.send({ type: 'room14:press', id });
+      await pTeam;
+    }
+
     const pEscapeA = a.team((t) => t.status === 'escaped', 'team escaped');
     const pEscapeB = b.team((t) => t.status === 'escaped', 'B sees escaped');
     pLobby = c.lobby((l) => l.results.some((r) => r.teamId === teamId), 'lobby has result');
-    a.send({ type: 'room4:press', symbol: 'wind' });
+    a.send({ type: 'room14:press', id: 'bolt' });
     snap = (await pEscapeA).team;
     await pEscapeB;
     const lobbyWithResult = await pLobby;
-    ok(snap.status === 'escaped' && snap.run.room4.solved === true, 'ترتیب درست باید باعث فرار شود');
+    ok(snap.status === 'escaped' && snap.run.room14.solved === true, 'ترتیب درست رون‌ها باید باعث فرار شود');
     ok(typeof snap.elapsedMs === 'number' && snap.elapsedMs >= 0, 'زمان فرار باید ثبت شود');
-    ok(snap.lastEvent.kind === 'r4-escaped', 'رویداد فرار ثبت شود');
+    ok(snap.lastEvent.kind === 'r14-escaped', 'رویداد فرار نهایی ثبت شود');
     const result = lobbyWithResult.results.find((r) => r.teamId === teamId);
     ok(result && result.name === 'عقاب‌ها' && result.elapsedMs === snap.elapsedMs, 'نتیجه باید در لیدربورد ثبت شود');
     ok(result.membersCount === 2, 'تعداد اعضای تیم در نتیجه ثبت شود');
@@ -330,7 +549,7 @@ async function main() {
 
     // پس از فرار، اکشن‌های اتاق رد می‌شوند
     pErr = b.error('action after escape');
-    b.send({ type: 'room4:clear' });
+    b.send({ type: 'room14:press', id: 'star' });
     err = await pErr;
     ok(/تمام شده/.test(err.message), 'پس از فرار اکشن اتاق نباید پذیرفته شود');
 
@@ -346,8 +565,17 @@ async function main() {
     a.send({ type: 'team:restart' });
     snap = (await pTeam).team;
     await pLobby;
-    ok(snap.room === 0 && snap.run.room1.attempts === 0 && snap.run.room4.attempts === 0, 'بازی مجدد باید وضعیت را کامل ریست کند');
+    ok(
+      snap.room === 0 &&
+        snap.run.room1.attempts === 0 &&
+        snap.run.room4.attempts === 0 &&
+        snap.run.room14.attempts === 0 &&
+        snap.run.room5.progress.length === 0,
+      'بازی مجدد باید وضعیت را کامل ریست کند'
+    );
     ok(snap.run.room3.lights.every(Boolean), 'چراغ‌ها پس از ریست باید همه روشن باشند');
+    ok(snap.run.room11.gears.join(',') === 'true,false,true,false', 'چرخ‌دنده‌ها پس از ریست باید به حالت اولیه برگردند');
+    ok(snap.run.room10.stars.every((v) => v === false), 'ستاره‌ها پس از ریست باید همه خاموش باشند');
 
     // شروع دوباره و اطمینان از تازه بودن وضعیت
     pTeam = a.team((t) => t.status === 'playing' && t.room === 1, 'second start');
