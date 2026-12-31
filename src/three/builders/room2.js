@@ -1,38 +1,44 @@
-// اتاق ۲ — کتابخانه: پنل برق با کلیدهای اهرمی، یادداشت سنجاق‌شده
+// اتاق ۲ — کتابخانه: قفسه‌های سه‌بعدی، پنل برق با کلیدهای اهرمی، یادداشت سنجاق‌شده
 import * as THREE from 'three';
-import { faDigits } from '../../lib/format.js';
 import {
   makeShell,
   makeChandelier,
+  makeSconce,
   makeBookshelfWall,
   makeDesk,
   makeBankerLamp,
   makeLadder,
   makeDoor,
+  makeFramedPainting,
+  makeArmchair,
+  makeGlobe,
+  makeTableSmall,
   stdMat,
   metalMat,
   metalPanelMat,
   mesh,
 } from '../props.js';
 import {
-  canvasTexture,
   labelTexture,
   paperTexture,
-  roundRectPath,
-  booksTexture,
+  libraryWallTexture,
+  libraryPaintingTexture,
+  panelWoodTexture,
+  rugTexture,
 } from '../textures.js';
 import { ROOM2_SWITCHES } from '../../../shared/content.js';
 
 const ROOM = { w: 10, d: 7, h: 3.6 };
 
 export function buildRoom2() {
-  const shell = makeShell({ w: ROOM.w, d: ROOM.d, h: ROOM.h });
+  const shell = makeShell({ w: ROOM.w, d: ROOM.d, h: ROOM.h, wall: libraryWallTexture(), wainscot: 0.95 });
   const group = shell.group;
   const hotspots = [];
   const colliders = [...shell.colliders];
-  const lights = [];
 
-  /* ── قفسه‌های کتاب ── */
+  /* ── قفسه‌های کتاب سه‌بعدی ── */
+  const shelfMatFrame = stdMat({ map: panelWoodTexture([1, 1]), color: 0x4a2f18, roughness: 0.6 });
+
   const shelfE = makeBookshelfWall(ROOM.d - 0.4, 3.0, 0.4);
   shelfE.group.position.set(ROOM.w / 2 - 0.28, 0, 0);
   shelfE.group.rotation.y = -Math.PI / 2;
@@ -45,10 +51,11 @@ export function buildRoom2() {
   group.add(shelfW.group);
   colliders.push({ min: { x: -ROOM.w / 2, z: -ROOM.d / 2 }, max: { x: -ROOM.w / 2 + 0.65, z: ROOM.d / 2 } });
 
-  const shelfS = makeBookshelfWall(ROOM.w - 2.2, 3.0, 0.4);
-  shelfS.group.position.set(-1.1, 0, ROOM.d / 2 - 0.24);
+  const shelfS = makeBookshelfWall(5.6, 3.0, 0.4);
+  shelfS.group.position.set(-2.1, 0, ROOM.d / 2 - 0.24);
+  shelfS.group.rotation.y = Math.PI;
   group.add(shelfS.group);
-  colliders.push({ min: { x: -ROOM.w / 2 + 0.6, z: ROOM.d / 2 - 0.6 }, max: { x: ROOM.w / 2 - 0.6, z: ROOM.d / 2 } });
+  colliders.push({ min: { x: -4.95, z: ROOM.d / 2 - 0.6 }, max: { x: 0.8, z: ROOM.d / 2 } });
 
   const shelfNL = makeBookshelfWall(3.2, 3.0, 0.4);
   shelfNL.group.position.set(-ROOM.w / 2 + 1.9, 0, -ROOM.d / 2 + 0.24);
@@ -60,6 +67,16 @@ export function buildRoom2() {
   group.add(shelfNR.group);
   colliders.push({ min: { x: ROOM.w / 2 - 3.6, z: -ROOM.d / 2 }, max: { x: ROOM.w / 2 - 0.2, z: -ROOM.d / 2 + 0.5 } });
 
+  /* ── تیرهای چوبی سقف ── */
+  for (const z of [-2.1, 0, 2.1]) {
+    const beam = mesh(new THREE.BoxGeometry(ROOM.w, 0.16, 0.22), shelfMatFrame);
+    beam.position.set(0, ROOM.h - 0.08, z);
+    group.add(beam);
+  }
+  const centerBeam = mesh(new THREE.BoxGeometry(0.2, 0.16, ROOM.d), shelfMatFrame);
+  centerBeam.position.set(0, ROOM.h - 0.1, 0);
+  group.add(centerBeam);
+
   /* ── درِ ورودی (از پشت، دکور) ── */
   const southDoor = makeDoor(1.3, 2.4);
   southDoor.position.set(2.2, 0, ROOM.d / 2 - 0.1);
@@ -68,19 +85,49 @@ export function buildRoom2() {
 
   /* ── نردبان ── */
   const ladder = makeLadder();
-  ladder.position.set(ROOM.w / 2 - 0.75, 0, -1.2);
+  ladder.position.set(ROOM.w / 2 - 0.85, 0, -1.2);
   ladder.rotation.set(0, -0.1, 0.32);
   group.add(ladder);
-  colliders.push({ min: { x: ROOM.w / 2 - 1.0, z: -1.6 }, max: { x: ROOM.w / 2 - 0.5, z: -0.7 } });
+  colliders.push({ min: { x: ROOM.w / 2 - 1.05, z: -1.6 }, max: { x: ROOM.w / 2 - 0.6, z: -0.7 } });
+
+  /* ── فرش بزرگ کتابخانه ── */
+  const rug = mesh(
+    new THREE.PlaneGeometry(3.9, 2.75),
+    stdMat({ map: rugTexture(), roughness: 0.96, metalness: 0 })
+  );
+  rug.rotation.x = -Math.PI / 2;
+  rug.position.set(0.05, 0.016, 0.65);
+  group.add(rug);
+
+  /* ── دیوار شاخص شمالی با پنل چوبی ── */
+  const accentPanel = mesh(
+    new THREE.BoxGeometry(3.0, ROOM.h, 0.06),
+    stdMat({ map: panelWoodTexture([2.4, 1.8]), color: 0xa87a4c, roughness: 0.55 })
+  );
+  accentPanel.position.set(0, ROOM.h / 2, -ROOM.d / 2 + 0.035);
+  group.add(accentPanel);
+  for (const x of [-1.48, 1.48]) {
+    const pilaster = mesh(new THREE.BoxGeometry(0.1, ROOM.h, 0.14), shelfMatFrame);
+    pilaster.position.set(x, ROOM.h / 2, -ROOM.d / 2 + 0.07);
+    group.add(pilaster);
+  }
+  const topRail = mesh(new THREE.BoxGeometry(3.12, 0.14, 0.16), shelfMatFrame);
+  topRail.position.set(0, ROOM.h - 0.07, -ROOM.d / 2 + 0.08);
+  group.add(topRail);
 
   /* ── لوستر ── */
   const chandelier = makeChandelier();
-  chandelier.position.set(0, ROOM.h - 0.8, 0.4);
-  chandelier.scale.setScalar(0.9);
+  chandelier.position.set(0, ROOM.h - 0.82, 0.5);
+  chandelier.scale.setScalar(1.12);
+  chandelier.userData.light.distance = 18;
   group.add(chandelier);
-  lights.push(chandelier.userData.light);
+  const chandLight = chandelier.userData.light;
+  // زنجیر لوستر
+  const chain = mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.5, 8), metalMat({ color: 0x8a6b2d, roughness: 0.4, metalness: 0.85 }));
+  chain.position.set(0, ROOM.h - 0.42, 0.5);
+  group.add(chain);
 
-  /* ── میز مطالعه ── */
+  /* ── میز مطالعه با چراغ سبز و اقلام ── */
   const desk = makeDesk();
   desk.position.set(-2.2, 0, 1.6);
   desk.rotation.y = 0.5;
@@ -90,8 +137,10 @@ export function buildRoom2() {
   const banker = makeBankerLamp();
   banker.position.set(-2.0, 0.81, 1.5);
   banker.rotation.y = 0.4;
+  banker.userData.light.color.set(0xffe2b0);
+  banker.userData.light.distance = 4.6;
   group.add(banker);
-  lights.push(banker.userData.light);
+  const bankerLight = banker.userData.light;
 
   const stack = new THREE.Group();
   for (let i = 0; i < 4; i += 1) {
@@ -103,8 +152,73 @@ export function buildRoom2() {
   stack.position.set(-2.55, 0.82, 1.75);
   group.add(stack);
 
+  // کتاب باز روی میز
+  const openBook = new THREE.Group();
+  const cover = mesh(new THREE.BoxGeometry(0.42, 0.02, 0.3), stdMat({ color: 0x4a2418, roughness: 0.7 }));
+  openBook.add(cover);
+  for (const side of [-1, 1]) {
+    const page = mesh(
+      new THREE.BoxGeometry(0.19, 0.012, 0.27),
+      stdMat({ map: paperTexture('', ['سطر اول…', 'سطر دوم…', 'سطر سوم…'], { w: 256, h: 340, seed: 5, titleSize: 18, lineSize: 16, lineHeight: 34 }), roughness: 0.9 })
+    );
+    page.position.set(side * 0.1, 0.018, 0);
+    page.rotation.z = side * -0.06;
+    openBook.add(page);
+  }
+  openBook.position.set(-1.85, 0.825, 1.72);
+  openBook.rotation.y = 0.5;
+  group.add(openBook);
+
+  // دوات و قلم
+  const inkwell = mesh(new THREE.CylinderGeometry(0.032, 0.045, 0.07, 12), stdMat({ color: 0x1a2230, roughness: 0.3, metalness: 0.5 }));
+  inkwell.position.set(-2.32, 0.855, 1.38);
+  group.add(inkwell);
+  const quill = mesh(new THREE.ConeGeometry(0.03, 0.26, 6), stdMat({ color: 0xefe6d0, roughness: 0.8 }));
+  quill.position.set(-2.27, 0.98, 1.38);
+  quill.rotation.z = -0.45;
+  group.add(quill);
+
+  /* ── گوشهٔ مطالعه: مبل چرمی + میز کوچک + کرهٔ جغرافیایی ── */
+  const armchair = makeArmchair();
+  armchair.position.set(-0.45, 0, 2.25);
+  armchair.rotation.y = -1.93;
+  group.add(armchair);
+  colliders.push({ min: { x: -1.0, z: 1.75 }, max: { x: 0.1, z: 2.78 } });
+
+  const sideTable = makeTableSmall();
+  sideTable.position.set(0.5, 0, 2.4);
+  group.add(sideTable);
+  colliders.push({ min: { x: 0.2, z: 2.1 }, max: { x: 0.8, z: 2.7 } });
+  const teaBooks = new THREE.Group();
+  for (let i = 0; i < 2; i += 1) {
+    const b = mesh(new THREE.BoxGeometry(0.22, 0.04, 0.16), stdMat({ color: [0x7a2a22, 0x24463a][i], roughness: 0.75 }));
+    b.position.set(0, 0.02 + i * 0.042, 0);
+    b.rotation.y = 0.3 - i * 0.5;
+    teaBooks.add(b);
+  }
+  const cup = mesh(new THREE.CylinderGeometry(0.045, 0.032, 0.075, 14), stdMat({ color: 0xd9c9a8, roughness: 0.4 }));
+  cup.position.set(0.13, 0.04, 0.12);
+  teaBooks.add(cup);
+  const tea = mesh(new THREE.CylinderGeometry(0.036, 0.036, 0.01, 14), stdMat({ color: 0x5a2c12, roughness: 0.3 }));
+  tea.position.set(0.13, 0.075, 0.12);
+  teaBooks.add(tea);
+  teaBooks.position.set(0.5, 0.645, 2.4);
+  group.add(teaBooks);
+
+  const globe = makeGlobe();
+  globe.position.set(-1.05, 0, -1.25);
+  globe.rotation.y = 0.9;
+  group.add(globe);
+  colliders.push({ min: { x: -1.42, z: -1.62 }, max: { x: -0.68, z: -0.88 } });
+
   /* ── پنل برق ── */
   const breaker = new THREE.Group();
+
+  // قاب برنجی بیرونی برای برجسته‌شدن
+  const brassFrame = mesh(new THREE.BoxGeometry(1.26, 1.44, 0.035), metalMat({ color: 0xb08a3a, roughness: 0.32, metalness: 0.88 }));
+  brassFrame.position.z = -0.055;
+  breaker.add(brassFrame);
+
   const plate = mesh(new THREE.BoxGeometry(1.06, 1.24, 0.09), metalPanelMat());
   breaker.add(plate);
   const frame = mesh(new THREE.BoxGeometry(1.14, 1.32, 0.06), stdMat({ color: 0x101318, roughness: 0.55, metalness: 0.7 }));
@@ -174,8 +288,30 @@ export function buildRoom2() {
   breaker.add(testBtn);
   hotspots.push({ id: 'test', object: testBtn, label: 'آزمایش ترکیب و باز کردن قفسه 🔓', type: 'test' });
 
-  breaker.position.set(0, 1.45, -ROOM.d / 2 + 0.1);
+  breaker.position.set(0, 1.48, -ROOM.d / 2 + 0.13);
   group.add(breaker);
+
+  // نور گرم بالاى پنل برق
+  const panelLight = new THREE.PointLight(0xffd8a0, 5.5, 3.4, 2);
+  panelLight.position.set(0, 1.05, 0.42);
+  breaker.add(panelLight);
+
+  // چراغ‌های دیواری دو طرف پنل
+  const sconceL = makeSconce();
+  sconceL.position.set(-1.24, 2.12, -ROOM.d / 2 + 0.14);
+  sconceL.userData.light.intensity = 9;
+  sconceL.userData.light.distance = 5.5;
+  group.add(sconceL);
+  const sconceR = makeSconce();
+  sconceR.position.set(1.24, 2.12, -ROOM.d / 2 + 0.14);
+  sconceR.userData.light.intensity = 9;
+  sconceR.userData.light.distance = 5.5;
+  group.add(sconceR);
+
+  // تابلو نقاشی بالای پنل
+  const painting = makeFramedPainting(libraryPaintingTexture(), 1.0, 0.6);
+  painting.position.set(0, 2.92, -ROOM.d / 2 + 0.1);
+  group.add(painting);
 
   /* ── یادداشت سنجاق‌شده کنار پنل ── */
   const note = new THREE.Group();
@@ -198,12 +334,13 @@ export function buildRoom2() {
   pin.rotation.x = Math.PI / 2;
   pin.position.set(0, 0.24, 0.02);
   note.add(pin);
-  note.position.set(1.35, 1.6, -ROOM.d / 2 + 0.09);
+  note.position.set(1.12, 1.56, -ROOM.d / 2 + 0.1);
   note.rotation.z = -0.04;
   group.add(note);
   hotspots.push({ id: 'note', object: note, label: 'خواندن یادداشت کنار پنل', type: 'note' });
 
   const lastSwitchState = {};
+  const spinSphere = globe.userData.globe;
 
   return {
     group,
@@ -211,9 +348,9 @@ export function buildRoom2() {
     colliders,
     spawn: { pos: [0, 2.4], yaw: 0 },
     bounds: shell.bounds,
-    ambient: { intensity: 0.3, color: 0x9a8a6e },
-    hemi: { sky: 0x6a5c4e, ground: 0x2a2012, intensity: 0.42 },
-    fog: new THREE.FogExp2(0x0c0a08, 0.02),
+    ambient: { intensity: 0.5, color: 0xffe0b8 },
+    hemi: { sky: 0xffe4bc, ground: 0x3a2414, intensity: 0.55 },
+    fog: new THREE.FogExp2(0x140f0a, 0.012),
     update(state, dt, t) {
       const sw = state?.switches || {};
       for (const id of Object.keys(levers)) {
@@ -224,8 +361,12 @@ export function buildRoom2() {
           levers[id].led.material.color.set(on ? 0xfff6c0 : 0x22262e);
         }
       }
-      chandelier.userData.light.intensity = 24 + Math.sin(t * 8.1) * 1.4 + Math.sin(t * 2.7) * 1;
-      banker.userData.light.intensity = 5 + Math.sin(t * 6.2) * 0.4;
+      chandLight.intensity = 64 + Math.sin(t * 8.1) * 2.4 + Math.sin(t * 2.7) * 1.6;
+      bankerLight.intensity = 13 + Math.sin(t * 6.2) * 1.1;
+      panelLight.intensity = 5.5 + Math.sin(t * 3.1) * 0.4;
+      sconceL.userData.light.intensity = 9 + Math.sin(t * 7.3) * 0.5;
+      sconceR.userData.light.intensity = 9 + Math.sin(t * 6.7 + 2) * 0.5;
+      if (spinSphere) spinSphere.rotation.y += dt * 0.22;
     },
   };
 }

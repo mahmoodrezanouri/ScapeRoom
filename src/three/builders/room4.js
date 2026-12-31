@@ -7,6 +7,7 @@ import {
   makeDoor,
   makeLectern,
   makePedestal,
+  makeBanner,
   stdMat,
   metalMat,
   mesh,
@@ -18,6 +19,7 @@ import {
   labelTexture,
   paperTexture,
   roundRectPath,
+  rugTexture,
   stoneTexture,
 } from '../textures.js';
 import { ROOM4_BUTTON_ORDER, ROOM4_ELEMENTS } from '../../../shared/content.js';
@@ -97,14 +99,43 @@ export function buildRoom4() {
   glowPool.position.set(0, 0.025, -ROOM.d / 2 + 1.6);
   group.add(glowPool);
 
+  /* ── فرش راهرو به سمت دروازه ── */
+  const runner = mesh(
+    new THREE.PlaneGeometry(4.1, 1.9),
+    stdMat({ map: rugTexture(), roughness: 0.96, metalness: 0 })
+  );
+  runner.rotation.x = -Math.PI / 2;
+  runner.rotation.z = Math.PI / 2;
+  runner.position.set(0, 0.018, 1.0);
+  group.add(runner);
+
+  /* ── بنرهای عناصر روی دیوارهای شرقی و غربی ── */
+  const bannerSun = makeBanner(BY_ID.sun.icon, { top: '#5a221c', bottom: '#2a0f0c', accent: '#e6b95c' });
+  bannerSun.position.set(ROOM.w / 2 - 0.1, 2.55, 0.4);
+  bannerSun.rotation.y = -Math.PI / 2;
+  group.add(bannerSun);
+  const bannerWind = makeBanner(BY_ID.wind.icon, { top: '#2c4a5a', bottom: '#12222e', accent: '#dfe9f2' });
+  bannerWind.position.set(-ROOM.w / 2 + 0.1, 2.55, 0.4);
+  bannerWind.rotation.y = Math.PI / 2;
+  group.add(bannerWind);
+
+  /* ── نورافکن گرم روی سکوی نشان‌ها ── */
+  const pedestalSpot = new THREE.SpotLight(0xffc27a, 46, 11, 0.78, 0.75, 2);
+  pedestalSpot.position.set(0, 4.05, -1.0);
+  pedestalSpot.target.position.set(0, 1.15, -1.72);
+  group.add(pedestalSpot);
+  group.add(pedestalSpot.target);
+
   /* ── مشعل‌ها ── */
   const torchL = makeTorch();
-  torchL.position.set(-2.6, 1.7, -ROOM.d / 2 + 0.35);
+  torchL.position.set(-2.75, 1.85, -ROOM.d / 2 + 0.35);
+  torchL.userData.light.distance = 12;
   group.add(torchL);
   lights.push(torchL.userData.light);
 
   const torchR = makeTorch();
-  torchR.position.set(2.6, 1.7, -ROOM.d / 2 + 0.35);
+  torchR.position.set(2.75, 1.85, -ROOM.d / 2 + 0.35);
+  torchR.userData.light.distance = 12;
   group.add(torchR);
   lights.push(torchR.userData.light);
 
@@ -238,9 +269,9 @@ export function buildRoom4() {
     colliders,
     spawn: { pos: [0, 2.7], yaw: 0 },
     bounds: shell.bounds,
-    ambient: { intensity: 0.14, color: 0x7a6a58 },
-    hemi: { sky: 0x3a3028, ground: 0x1a120a, intensity: 0.14 },
-    fog: new THREE.FogExp2(0x080604, 0.03),
+    ambient: { intensity: 0.38, color: 0x9a8468 },
+    hemi: { sky: 0x7a86a8, ground: 0x3a2416, intensity: 0.48 },
+    fog: new THREE.FogExp2(0x100c0a, 0.014),
     update(state, dt, t) {
       const progress = state?.progress || [];
       const usedKey = progress.join(',');
@@ -252,12 +283,13 @@ export function buildRoom4() {
         lastProgress = usedKey;
         drawSlots(progress);
       }
-      torchL.userData.light.intensity = 16 + Math.sin(t * 11.3) * 2.2 + Math.sin(t * 4.1) * 1.4;
-      torchR.userData.light.intensity = 16 + Math.sin(t * 10.1 + 2) * 2.4 + Math.sin(t * 3.7 + 1) * 1.2;
+      torchL.userData.light.intensity = 44 + Math.sin(t * 11.3) * 5 + Math.sin(t * 4.1) * 3;
+      torchR.userData.light.intensity = 44 + Math.sin(t * 10.1 + 2) * 5 + Math.sin(t * 3.7 + 1) * 3;
       torchL.userData.flame.scale.setScalar(0.9 + Math.sin(t * 13) * 0.16);
       torchR.userData.flame.scale.setScalar(0.92 + Math.sin(t * 12 + 1) * 0.18);
-      glow.intensity = 8 + Math.sin(t * 1.6) * 1.4;
+      glow.intensity = 24 + Math.sin(t * 1.6) * 2.4;
       glowStrip.material.opacity = 0.7 + Math.sin(t * 1.6) * 0.18;
+      pedestalSpot.intensity = 46 + Math.sin(t * 2.3) * 2.5;
     },
   };
 }

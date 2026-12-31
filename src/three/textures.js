@@ -580,6 +580,316 @@ export function clockFaceTexture() {
   );
 }
 
+/* ── کتابخانه: دیوار، قاب نقاشی، کرهٔ جغرافیایی ───────────────────────── */
+
+export function libraryWallTexture(repeat = [3, 1.6]) {
+  return canvasTexture(
+    512,
+    512,
+    (ctx, w, h) => {
+      const r = rand(123);
+      const g = ctx.createLinearGradient(0, 0, 0, h);
+      g.addColorStop(0, '#26382c');
+      g.addColorStop(0.5, '#2f4536');
+      g.addColorStop(1, '#22322a');
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, w, h);
+      for (let x = 0; x < w; x += 32) {
+        ctx.fillStyle = 'rgba(255,235,190,0.028)';
+        ctx.fillRect(x, 0, 14, h);
+      }
+      for (let gy = 0; gy < h; gy += 128) {
+        for (let gx = 0; gx < w; gx += 128) {
+          const cx = gx + 64 + ((gy / 128) % 2 ? 64 : 0);
+          const cy = gy + 64;
+          ctx.save();
+          ctx.translate(cx, cy);
+          ctx.strokeStyle = 'rgba(214,178,104,0.16)';
+          ctx.lineWidth = 2.4;
+          ctx.beginPath();
+          ctx.moveTo(0, -28);
+          ctx.quadraticCurveTo(20, -6, 0, 28);
+          ctx.quadraticCurveTo(-20, -6, 0, -28);
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.arc(0, 0, 5, 0, 7);
+          ctx.fillStyle = 'rgba(214,178,104,0.22)';
+          ctx.fill();
+          ctx.restore();
+        }
+      }
+      for (let i = 0; i < 1200; i += 1) {
+        ctx.fillStyle = `rgba(0,0,0,${r() * 0.05})`;
+        ctx.fillRect(r() * w, r() * h, 2, 2);
+      }
+      const v = ctx.createLinearGradient(0, 0, 0, h);
+      v.addColorStop(0, 'rgba(0,0,0,0.2)');
+      v.addColorStop(0.45, 'rgba(0,0,0,0)');
+      v.addColorStop(1, 'rgba(0,0,0,0.24)');
+      ctx.fillStyle = v;
+      ctx.fillRect(0, 0, w, h);
+    },
+    { repeat }
+  );
+}
+
+export function libraryPaintingTexture() {
+  return canvasTexture(
+    512,
+    320,
+    (ctx, w, h) => {
+      const sky = ctx.createLinearGradient(0, 0, 0, h * 0.68);
+      sky.addColorStop(0, '#2f4460');
+      sky.addColorStop(0.55, '#8a6d62');
+      sky.addColorStop(1, '#e0a76a');
+      ctx.fillStyle = sky;
+      ctx.fillRect(0, 0, w, h);
+      ctx.fillStyle = 'rgba(255,228,170,0.95)';
+      ctx.beginPath();
+      ctx.arc(w * 0.68, h * 0.42, 26, 0, 7);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(255,220,160,0.18)';
+      ctx.beginPath();
+      ctx.arc(w * 0.68, h * 0.42, 60, 0, 7);
+      ctx.fill();
+      // تپه‌ها
+      const hill = (yBase, color, amp, off) => {
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        ctx.moveTo(0, h);
+        ctx.lineTo(0, yBase);
+        for (let x = 0; x <= w; x += 16) {
+          const y = yBase + Math.sin(x * 0.012 + off) * amp + Math.sin(x * 0.031 + off * 2) * amp * 0.4;
+          ctx.lineTo(x, y);
+        }
+        ctx.lineTo(w, h);
+        ctx.closePath();
+        ctx.fill();
+      };
+      hill(h * 0.66, '#4a5b4a', 14, 0.4);
+      hill(h * 0.76, '#324436', 18, 2.1);
+      hill(h * 0.88, '#1f2c24', 12, 4.0);
+      // درختان
+      const tree = (x, y, s, col) => {
+        ctx.fillStyle = col;
+        ctx.fillRect(x - s * 2, y - s * 14, s * 4, s * 16);
+        ctx.beginPath();
+        ctx.arc(x, y - s * 18, s * 8, 0, 7);
+        ctx.arc(x - s * 6, y - s * 13, s * 6, 0, 7);
+        ctx.arc(x + s * 6, y - s * 13, s * 6, 0, 7);
+        ctx.fill();
+      };
+      tree(w * 0.18, h * 0.85, 2.2, '#1c2a1f');
+      tree(w * 0.28, h * 0.87, 1.5, '#22321f');
+      tree(w * 0.86, h * 0.86, 1.8, '#1c2a1f');
+      // دریاچه
+      ctx.fillStyle = 'rgba(120,155,180,0.55)';
+      ctx.beginPath();
+      ctx.ellipse(w * 0.55, h * 0.9, w * 0.24, 16, 0, 0, 7);
+      ctx.fill();
+      for (let i = 0; i < 60; i += 1) {
+        ctx.fillStyle = `rgba(0,0,0,${0.02 + (i % 4) * 0.01})`;
+        ctx.fillRect((i * 53) % w, (i * 31) % h, 10, 2);
+      }
+      const vig = ctx.createRadialGradient(w / 2, h / 2, h * 0.3, w / 2, h / 2, h * 0.95);
+      vig.addColorStop(0, 'rgba(0,0,0,0)');
+      vig.addColorStop(1, 'rgba(10,6,2,0.42)');
+      ctx.fillStyle = vig;
+      ctx.fillRect(0, 0, w, h);
+    },
+    { wrap: false }
+  );
+}
+
+export function globeTexture() {
+  return canvasTexture(
+    512,
+    256,
+    (ctx, w, h) => {
+      const r = rand(321);
+      const sea = ctx.createLinearGradient(0, 0, 0, h);
+      sea.addColorStop(0, '#1f4a6b');
+      sea.addColorStop(0.5, '#2a6288');
+      sea.addColorStop(1, '#1c3f5c');
+      ctx.fillStyle = sea;
+      ctx.fillRect(0, 0, w, h);
+      // قاره‌های سبز/خاکی
+      const blobs = [
+        [70, 80, 46, 30],
+        [120, 130, 34, 44],
+        [160, 70, 28, 22],
+        [250, 90, 40, 34],
+        [290, 150, 30, 40],
+        [380, 80, 56, 36],
+        [420, 150, 40, 30],
+        [330, 190, 26, 18],
+      ];
+      for (const [cx, cy, rx, ry] of blobs) {
+        ctx.fillStyle = '#3f7a48';
+        ctx.beginPath();
+        for (let a = 0; a < Math.PI * 2; a += 0.35) {
+          const rr = 0.72 + r() * 0.5;
+          const x = cx + Math.cos(a) * rx * rr;
+          const y = cy + Math.sin(a) * ry * rr;
+          if (a === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        }
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = 'rgba(190,160,90,0.32)';
+        ctx.beginPath();
+        ctx.ellipse(cx + 4, cy - 4, rx * 0.45, ry * 0.4, 0.4, 0, 7);
+        ctx.fill();
+      }
+      ctx.strokeStyle = 'rgba(255,255,255,0.14)';
+      ctx.lineWidth = 1;
+      for (let y = 0; y <= h; y += h / 6) {
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.lineTo(w, y);
+        ctx.stroke();
+      }
+      for (let x = 0; x <= w; x += w / 12) {
+        ctx.beginPath();
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x, h);
+        ctx.stroke();
+      }
+      const sheen = ctx.createLinearGradient(0, 0, w, 0);
+      sheen.addColorStop(0, 'rgba(0,0,0,0.28)');
+      sheen.addColorStop(0.45, 'rgba(255,255,255,0.12)');
+      sheen.addColorStop(1, 'rgba(0,0,0,0.34)');
+      ctx.fillStyle = sheen;
+      ctx.fillRect(0, 0, w, h);
+    },
+    { repeat: [1, 1] }
+  );
+}
+
+/* ── پنجرهٔ مهتابی و بنر ───────────────────────────────────────────────── */
+
+export function moonWindowTexture() {
+  return canvasTexture(
+    256,
+    320,
+    (ctx, w, h) => {
+      const r = rand(55);
+      const sky = ctx.createLinearGradient(0, 0, 0, h);
+      sky.addColorStop(0, '#0c1730');
+      sky.addColorStop(0.55, '#243c68');
+      sky.addColorStop(1, '#4a6390');
+      ctx.fillStyle = sky;
+      ctx.fillRect(0, 0, w, h);
+      for (let i = 0; i < 130; i += 1) {
+        const s = r() > 0.86 ? 2.4 : 1.2;
+        ctx.fillStyle = `rgba(230,240,255,${0.35 + r() * 0.6})`;
+        ctx.beginPath();
+        ctx.arc(r() * w, r() * h * 0.72, s, 0, 7);
+        ctx.fill();
+      }
+      // هالهٔ ماه
+      const mg = ctx.createRadialGradient(w * 0.62, h * 0.34, 6, w * 0.62, h * 0.34, 92);
+      mg.addColorStop(0, 'rgba(210,228,255,0.75)');
+      mg.addColorStop(0.4, 'rgba(160,190,240,0.28)');
+      mg.addColorStop(1, 'rgba(120,160,230,0)');
+      ctx.fillStyle = mg;
+      ctx.fillRect(0, 0, w, h);
+      ctx.fillStyle = '#eef4ff';
+      ctx.beginPath();
+      ctx.arc(w * 0.62, h * 0.34, 26, 0, 7);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(190,205,230,0.5)';
+      ctx.beginPath();
+      ctx.arc(w * 0.59, h * 0.32, 7, 0, 7);
+      ctx.arc(w * 0.66, h * 0.38, 5, 0, 7);
+      ctx.fill();
+      // ابرهای نازک
+      for (let i = 0; i < 5; i += 1) {
+        ctx.fillStyle = 'rgba(180,200,235,0.08)';
+        ctx.beginPath();
+        ctx.ellipse(r() * w, h * (0.25 + r() * 0.35), 70 + r() * 50, 10 + r() * 8, 0, 0, 7);
+        ctx.fill();
+      }
+      // سایهٔ پشت‌بام‌ها
+      ctx.fillStyle = '#0a1224';
+      ctx.beginPath();
+      ctx.moveTo(0, h);
+      for (let x = 0; x <= w; x += 32) {
+        const bh = h * (0.78 + ((x * 7) % 5) * 0.025);
+        ctx.lineTo(x, bh);
+        ctx.lineTo(x + 16, bh - 12);
+      }
+      ctx.lineTo(w, h);
+      ctx.closePath();
+      ctx.fill();
+      for (let i = 0; i < 8; i += 1) {
+        ctx.fillStyle = 'rgba(255,205,120,0.75)';
+        ctx.fillRect(14 + i * 31, h * 0.86 + (i % 3) * 7, 4, 5);
+      }
+    },
+    { wrap: false }
+  );
+}
+
+export function bannerTexture(icon, { top = '#5a221c', bottom = '#2a0f0c', accent = '#e6b95c' } = {}) {
+  return canvasTexture(
+    256,
+    512,
+    (ctx, w, h) => {
+      ctx.clearRect(0, 0, w, h);
+      // شکل بنر با دنبالهٔ دندانه‌دار
+      ctx.beginPath();
+      ctx.moveTo(14, 6);
+      ctx.lineTo(w - 14, 6);
+      ctx.lineTo(w - 14, h - 30);
+      ctx.lineTo(w * 0.5, h - 88);
+      ctx.lineTo(14, h - 30);
+      ctx.closePath();
+      const g = ctx.createLinearGradient(0, 0, 0, h);
+      g.addColorStop(0, top);
+      g.addColorStop(1, bottom);
+      ctx.fillStyle = g;
+      ctx.fill();
+      ctx.strokeStyle = accent;
+      ctx.lineWidth = 7;
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(230,185,92,0.35)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(30, 22);
+      ctx.lineTo(30, h - 58);
+      ctx.moveTo(w - 30, 22);
+      ctx.lineTo(w - 30, h - 58);
+      ctx.stroke();
+      ctx.fillStyle = accent;
+      for (let y = 40; y < h - 90; y += 46) {
+        ctx.beginPath();
+        ctx.arc(18, y, 3.5, 0, 7);
+        ctx.arc(w - 18, y, 3.5, 0, 7);
+        ctx.fill();
+      }
+      ctx.beginPath();
+      ctx.arc(w / 2, 220, 74, 0, 7);
+      ctx.fillStyle = 'rgba(0,0,0,0.3)';
+      ctx.fill();
+      ctx.strokeStyle = accent;
+      ctx.lineWidth = 6;
+      ctx.beginPath();
+      ctx.arc(w / 2, 220, 74, 0, 7);
+      ctx.stroke();
+      ctx.fillStyle = '#ffe8b8';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.font = '900 96px "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif';
+      ctx.fillText(icon, w / 2, 226);
+      ctx.fillStyle = accent;
+      ctx.font = '700 30px Georgia, serif';
+      ctx.fillText('✦  ✦  ✦', w / 2, 350);
+    },
+    { wrap: false }
+  );
+}
+
 /* ── بوم پویا برای نمایشگرها ──────────────────────────────────────────── */
 
 export function dynamicCanvas(w, h) {

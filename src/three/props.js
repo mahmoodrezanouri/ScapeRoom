@@ -10,7 +10,9 @@ import {
   ceilingTexture,
   metalTexture,
   panelWoodTexture,
-  booksTexture,
+  moonWindowTexture,
+  bannerTexture,
+  globeTexture,
 } from './textures.js';
 
 export function mesh(geo, mat) {
@@ -111,14 +113,12 @@ export function makeShell({ w, d, h, wall, floor, ceiling, trim = true, crown = 
 }
 
 export function makeStoneShell(opts) {
-  return makeShell({ ...opts, wall: opts.wall || stoneTexture(), floor: opts.floor || stoneFloorMat(), ceiling: opts.ceiling || stoneCeiling() });
-}
-
-function stoneFloorMat() {
-  return stdMat({ map: stoneTexture([3, 3]), roughness: 0.85, metalness: 0.05 });
-}
-function stoneCeiling() {
-  return stdMat({ map: stoneTexture([2.4, 2.4]), roughness: 0.95 });
+  return makeShell({
+    ...opts,
+    wall: opts.wall || stoneTexture(),
+    floor: opts.floor || stoneTexture([3, 3]),
+    ceiling: opts.ceiling || stoneTexture([2.4, 2.4]),
+  });
 }
 
 export function blobShadow(r = 1) {
@@ -379,27 +379,205 @@ export function makeCandles(count = 6) {
   return g;
 }
 
-export function makeBookshelfWall(w, h, depth = 0.35) {
+export function makeBookshelfWall(w, h, depth = 0.38) {
   const g = new THREE.Group();
-  const tex = bookWallTex();
-  const shelf = mesh(
-    new THREE.BoxGeometry(w, h, depth),
-    stdMat({ map: tex, roughness: 0.8 })
-  );
-  shelf.position.y = h / 2;
-  g.add(shelf);
-  const woodMat = stdMat({ map: panelWoodTexture([2, 1]), color: 0x8a6236, roughness: 0.6 });
-  const crown = mesh(new THREE.BoxGeometry(w + 0.1, 0.12, depth + 0.1), woodMat);
-  crown.position.y = h + 0.04;
-  g.add(crown);
-  const base = mesh(new THREE.BoxGeometry(w + 0.06, 0.2, depth + 0.06), woodMat);
-  base.position.y = 0.08;
-  g.add(base);
+  const shelf = g;
+  const woodMat = stdMat({ map: panelWoodTexture([Math.max(2, w / 1.2), 1]), color: 0xa66e3c, roughness: 0.5, metalness: 0.03 });
+  const trimMat = stdMat({ map: panelWoodTexture([2, 2]), color: 0x6a4424, roughness: 0.6 });
+  const backMat = stdMat({ color: 0x26160b, roughness: 0.92 });
+  const add = (geo, mat, x, y, z) => {
+    const m = mesh(geo, mat);
+    m.position.set(x, y, z);
+    g.add(m);
+    return m;
+  };
+
+  /* بدنهٔ قفسه: پشت، دو پهلو، تاج، پایه */
+  add(new THREE.BoxGeometry(w, h, 0.03), backMat, 0, h / 2, -depth / 2 + 0.015);
+  add(new THREE.BoxGeometry(0.08, h, depth), woodMat, -w / 2 + 0.04, h / 2, 0);
+  add(new THREE.BoxGeometry(0.08, h, depth), woodMat, w / 2 - 0.04, h / 2, 0);
+  add(new THREE.BoxGeometry(w + 0.14, 0.14, depth + 0.14), trimMat, 0, h + 0.02, 0.02);
+  add(new THREE.BoxGeometry(w + 0.08, 0.2, depth + 0.08), trimMat, 0, 0.1, 0.01);
+
+  /* طبقه‌ها */
+  const bottom = 0.22;
+  const topY = h - 0.1;
+  const rows = 5;
+  const gap = (topY - bottom) / rows;
+  const shelfT = 0.045;
+  for (let r = 0; r <= rows; r += 1) {
+    const y = bottom + r * gap;
+    add(new THREE.BoxGeometry(w - 0.12, shelfT, depth - 0.03), woodMat, 0, y - shelfT / 2, -0.008);
+  }
+  /* ستون میانی */
+  add(new THREE.BoxGeometry(0.06, topY - bottom - shelfT, depth - 0.05), trimMat, 0, (bottom + topY) / 2, 0.005);
+
+  /* کتاب‌های واقعی سه‌بعدی با InstancedMesh */
+  const palette = [
+    0x7e2723, 0x1f5238, 0x23385e, 0x6f4a1e, 0x4c2542, 0x2e4c52,
+    0x8a5a2c, 0x1c3148, 0x7a5a22, 0x3d2b4d, 0x5c2020, 0x27463c,
+    0x8a3a2a, 0x31425e, 0x5a3c1c, 0x40305a,
+  ];
+  let seed = (Math.round(w * 977 + h * 131) + 12345) >>> 0;
+  const rnd = () => {
+    seed = (seed * 1664525 + 1013904223) >>> 0;
+    return seed / 4294967296;
+  };
+  const bookGeo = new THREE.BoxGeometry(1, 1, 1);
+  bookGeo.translate(0, 0.5, 0);
+  const bookMat = new THREE.MeshStandardMaterial({ roughness: 0.68, metalness: 0.02 });
+  const floorBase = bottom;
+  const xInnerL = -w / 2 + 0.09;
+  const xInnerR = w / 2 - 0.09;
+  const halfW = w / 2;
+  const segments = [
+    [xInnerL, -0.05],
+    [0.05, xInnerR],
+  ];
+  const matrices = [];
+  const colors = [];
+  const dummy = new THREE.Object3D();
+  const tmpColor = new THREE.Color();
+  for (let row = 0; row < rows; row += 1) {
+    const baseY = floorBase + row * gap;
+    const clear = gap - shelfT;
+    const segs = w < 1.2 ? [[xInnerL, xInnerR]] : segments;
+    for (const [sx0, sx1] of segs) {
+      if (sx1 - sx0 < 0.15) continue;
+      let x = sx0 + 0.01;
+      while (x < sx1 - 0.03) {
+        const t = 0.03 + rnd() * 0.026;
+        if (x + t > sx1) break;
+        // گاهی فاصلهٔ خالی بین کتاب‌ها
+        if (rnd() < 0.045) {
+          x += 0.03 + rnd() * 0.05;
+          continue;
+        }
+        const bh = clear * (0.58 + rnd() * 0.3);
+        const bd = (depth - 0.1) * (0.66 + rnd() * 0.26);
+        const lean = rnd() < 0.05 ? (rnd() - 0.5) * 0.16 : 0;
+        dummy.position.set(x + t / 2 + Math.abs(Math.sin(lean)) * bh * 0.4, baseY, -depth / 2 + 0.035 + bd / 2);
+        dummy.rotation.set(0, 0, lean);
+        dummy.scale.set(t - 0.006, bh, bd);
+        dummy.updateMatrix();
+        matrices.push(dummy.matrix.clone());
+        const c = palette[Math.floor(rnd() * palette.length)];
+        tmpColor.setHex(c).multiplyScalar(0.72 + rnd() * 0.5);
+        colors.push(tmpColor.clone());
+        x += t;
+      }
+    }
+  }
+  if (matrices.length) {
+    const books = new THREE.InstancedMesh(bookGeo, bookMat, matrices.length);
+    for (let i = 0; i < matrices.length; i += 1) {
+      books.setMatrixAt(i, matrices[i]);
+      books.setColorAt(i, colors[i]);
+    }
+    books.instanceMatrix.needsUpdate = true;
+    if (books.instanceColor) books.instanceColor.needsUpdate = true;
+    g.add(books);
+  }
+
   return { group: g, shelf };
 }
 
-function bookWallTex() {
-  return booksTexture([Math.max(1, 3), 2]);
+export function makeArmchair() {
+  const g = new THREE.Group();
+  const leather = stdMat({ color: 0x6b2820, roughness: 0.5, metalness: 0.02 });
+  const leatherLt = stdMat({ color: 0x84362a, roughness: 0.48 });
+  const dark = stdMat({ color: 0x3e1712, roughness: 0.6 });
+  const add = (geo, mat, x, y, z, rx = 0) => {
+    const m = mesh(geo, mat);
+    m.position.set(x, y, z);
+    m.rotation.x = rx;
+    g.add(m);
+    return m;
+  };
+  add(new THREE.BoxGeometry(0.88, 0.22, 0.8), leather, 0, 0.38, 0);
+  add(new THREE.BoxGeometry(0.76, 0.12, 0.7), leatherLt, 0, 0.53, 0.03);
+  add(new THREE.BoxGeometry(0.88, 0.9, 0.2), leather, 0, 0.86, -0.36, -0.14);
+  add(new THREE.BoxGeometry(0.74, 0.66, 0.1), leatherLt, 0, 0.9, -0.23, -0.14);
+  add(new THREE.BoxGeometry(0.17, 0.46, 0.82), leather, -0.48, 0.62, -0.01);
+  add(new THREE.BoxGeometry(0.17, 0.46, 0.82), leather, 0.48, 0.62, -0.01);
+  add(new THREE.BoxGeometry(0.2, 0.06, 0.86), leatherLt, -0.48, 0.87, -0.01);
+  add(new THREE.BoxGeometry(0.2, 0.06, 0.86), leatherLt, 0.48, 0.87, -0.01);
+  add(new THREE.BoxGeometry(0.82, 0.16, 0.78), dark, 0, 0.24, 0);
+  const legMat = stdMat({ color: 0x2d1a0c, roughness: 0.55 });
+  for (const x of [-0.38, 0.38]) {
+    for (const z of [-0.3, 0.3]) {
+      const leg = mesh(new THREE.CylinderGeometry(0.035, 0.045, 0.16, 10), legMat);
+      leg.position.set(x, 0.08, z);
+      g.add(leg);
+    }
+  }
+  g.add(blobShadow(1.1));
+  return g;
+}
+
+export function makeGlobe() {
+  const g = new THREE.Group();
+  const wood = stdMat({ map: panelWoodTexture([1, 1]), color: 0x7a5330, roughness: 0.55 });
+  const brass = metalMat({ color: 0xb08a3a, roughness: 0.3, metalness: 0.9 });
+  const base = mesh(new THREE.CylinderGeometry(0.2, 0.24, 0.055, 20), wood);
+  base.position.y = 0.03;
+  g.add(base);
+  const column = mesh(new THREE.CylinderGeometry(0.032, 0.05, 0.78, 12), wood);
+  column.position.y = 0.44;
+  g.add(column);
+  const ring = mesh(new THREE.TorusGeometry(0.235, 0.016, 10, 36), brass);
+  ring.position.y = 1.02;
+  ring.rotation.y = 0.35;
+  g.add(ring);
+  const axisTilt = 0.41;
+  const globePivot = new THREE.Group();
+  globePivot.position.y = 1.02;
+  globePivot.rotation.z = axisTilt;
+  const sphere = mesh(
+    new THREE.SphereGeometry(0.205, 32, 24),
+    stdMat({ map: globeTexture(), roughness: 0.55, metalness: 0.05 })
+  );
+  globePivot.add(sphere);
+  g.add(globePivot);
+  g.userData.globe = sphere;
+  g.add(blobShadow(0.55));
+  return g;
+}
+
+export function makeTableSmall() {
+  const g = new THREE.Group();
+  const wood = stdMat({ map: panelWoodTexture([1, 1]), color: 0x8a5a30, roughness: 0.55 });
+  const top = mesh(new THREE.CylinderGeometry(0.3, 0.3, 0.045, 24), wood);
+  top.position.y = 0.62;
+  g.add(top);
+  const column = mesh(new THREE.CylinderGeometry(0.045, 0.07, 0.6, 12), wood);
+  column.position.y = 0.31;
+  g.add(column);
+  const base = mesh(new THREE.CylinderGeometry(0.17, 0.2, 0.05, 18), wood);
+  base.position.y = 0.025;
+  g.add(base);
+  g.add(blobShadow(0.6));
+  return g;
+}
+
+export function makeBanner(icon, colors = {}) {
+  const g = new THREE.Group();
+  const cloth = mesh(
+    new THREE.PlaneGeometry(0.92, 1.84),
+    stdMat({ map: bannerTexture(icon, colors), roughness: 0.85, transparent: true, alphaTest: 0.4, side: THREE.DoubleSide })
+  );
+  cloth.position.y = -0.02;
+  g.add(cloth);
+  const rod = mesh(new THREE.CylinderGeometry(0.022, 0.022, 1.08, 10), metalMat({ color: 0xb08a3a, roughness: 0.35, metalness: 0.85 }));
+  rod.rotation.z = Math.PI / 2;
+  rod.position.y = 0.9;
+  g.add(rod);
+  for (const x of [-0.52, 0.52]) {
+    const fin = mesh(new THREE.SphereGeometry(0.04, 10, 10), metalMat({ color: 0xc9a24a, roughness: 0.3, metalness: 0.9 }));
+    fin.position.set(x, 0.9, 0);
+    g.add(fin);
+  }
+  return g;
 }
 
 export function makeDesk() {
@@ -504,9 +682,12 @@ export function makeWindowMoon(windowW = 0.9, windowH = 1.2) {
   const frame = metalMat({ color: 0x241a10, roughness: 0.6, metalness: 0.4 });
   const f = mesh(new THREE.BoxGeometry(windowW + 0.16, windowH + 0.16, 0.08), stdMat({ map: stoneTexture([0.5, 0.5]), color: 0x6a6a72, roughness: 0.9 }));
   g.add(f);
-  const glass = mesh(new THREE.PlaneGeometry(windowW, windowH), new THREE.MeshBasicMaterial({ color: 0x9db8e8 }));
+  const glass = mesh(new THREE.PlaneGeometry(windowW, windowH), new THREE.MeshBasicMaterial({ map: moonWindowTexture() }));
   glass.position.z = 0.045;
   g.add(glass);
+  const sill = mesh(new THREE.BoxGeometry(windowW + 0.3, 0.09, 0.2), stdMat({ map: stoneTexture([0.5, 0.5]), color: 0x7a7a84, roughness: 0.88 }));
+  sill.position.set(0, -windowH / 2 - 0.12, 0.06);
+  g.add(sill);
   for (const s of [0.0, 1]) {
     const bar = mesh(new THREE.BoxGeometry(0.05, windowH, 0.03), frame);
     bar.position.set(s ? windowW / 2 : -windowW / 2, 0, 0.05);

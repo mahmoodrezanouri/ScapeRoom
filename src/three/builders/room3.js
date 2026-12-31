@@ -4,11 +4,13 @@ import { faDigits } from '../../lib/format.js';
 import {
   makeStoneShell,
   makeWindowMoon,
+  makeSconce,
+  makeBench,
   stdMat,
   metalMat,
   mesh,
 } from '../props.js';
-import { canvasTexture } from '../textures.js';
+import { canvasTexture, rugTexture } from '../textures.js';
 
 const ROOM = { w: 7, d: 6, h: 3.2 };
 
@@ -19,15 +21,33 @@ export function buildRoom3() {
   const colliders = [...shell.colliders];
   const lamps = [];
   const lampLights = [];
+  const lampBulbs = [];
+  const lampHalos = [];
 
-  /* ── پنجرهٔ کوچک بالا + نور ماه ── */
-  const win = makeWindowMoon(0.9, 1.1);
-  win.position.set(0, 2.55, -ROOM.d / 2 + 0.06);
+  /* ── فرش و نیمکت ── */
+  const rug = mesh(
+    new THREE.PlaneGeometry(2.9, 2.0),
+    stdMat({ map: rugTexture(), roughness: 0.96, metalness: 0 })
+  );
+  rug.rotation.x = -Math.PI / 2;
+  rug.position.set(0.15, 0.016, 0.95);
+  group.add(rug);
+
+  const bench = makeBench();
+  bench.position.set(1.0, 0, 2.68);
+  group.add(bench);
+  colliders.push({ min: { x: 0.15, z: 2.4 }, max: { x: 1.85, z: 3.0 } });
+
+  /* ── پنجرهٔ مهتابی روی دیوار غربی + نور ماه ── */
+  const win = makeWindowMoon(1.15, 1.35);
+  win.position.set(-ROOM.w / 2 + 0.05, 1.95, -0.4);
+  win.rotation.y = Math.PI / 2;
   group.add(win);
 
-  const moon = new THREE.SpotLight(0x9db8e8, 30, 12, 0.5, 0.5, 2);
-  moon.position.set(0, 2.7, -ROOM.d / 2 + 0.4);
-  moon.target.position.set(0.4, 0, 1.6);
+  const moonTarget = new THREE.Vector3(0.9, 0.15, 0.9);
+  const moon = new THREE.SpotLight(0xa8c4ff, 55, 17, 0.62, 0.65, 2);
+  moon.position.set(-ROOM.w / 2 + 0.35, 2.35, -0.4);
+  moon.target.position.copy(moonTarget);
   group.add(moon);
   group.add(moon.target);
 
@@ -36,19 +56,30 @@ export function buildRoom3() {
     256,
     (ctx, w, h) => {
       const g = ctx.createLinearGradient(0, 0, 0, h);
-      g.addColorStop(0, 'rgba(150,180,255,0.5)');
-      g.addColorStop(1, 'rgba(150,180,255,0)');
+      g.addColorStop(0, 'rgba(160,190,255,0.55)');
+      g.addColorStop(1, 'rgba(160,190,255,0)');
       ctx.fillStyle = g;
       ctx.fillRect(0, 0, w, h);
     },
     { wrap: false }
   );
+  const beamTop = new THREE.Vector3(-ROOM.w / 2 + 0.25, 2.25, -0.4);
+  const beamBottom = new THREE.Vector3(0.75, 0.02, 0.8);
+  const beamDir = beamTop.clone().sub(beamBottom);
+  const beamLen = beamDir.length();
   const beam = mesh(
-    new THREE.ConeGeometry(1.15, 4.6, 18, 1, true),
-    new THREE.MeshBasicMaterial({ map: beamTex, transparent: true, opacity: 0.16, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide })
+    new THREE.ConeGeometry(1.25, beamLen, 20, 1, true),
+    new THREE.MeshBasicMaterial({
+      map: beamTex,
+      transparent: true,
+      opacity: 0.14,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    })
   );
-  beam.position.set(0.25, 1.35, -ROOM.d / 2 + 2.3);
-  beam.rotation.x = 0.18;
+  beam.position.copy(beamTop).add(beamBottom).multiplyScalar(0.5);
+  beam.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), beamDir.clone().normalize());
   group.add(beam);
 
   const poolTex = canvasTexture(
@@ -56,66 +87,165 @@ export function buildRoom3() {
     256,
     (ctx, w, h) => {
       const g = ctx.createRadialGradient(w / 2, h / 2, 8, w / 2, h / 2, w / 2);
-      g.addColorStop(0, 'rgba(160,190,255,0.35)');
+      g.addColorStop(0, 'rgba(160,190,255,0.38)');
       g.addColorStop(1, 'rgba(160,190,255,0)');
       ctx.fillStyle = g;
       ctx.fillRect(0, 0, w, h);
     },
     { wrap: false }
   );
-  const pool = mesh(new THREE.PlaneGeometry(2.6, 3.4), new THREE.MeshBasicMaterial({ map: poolTex, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
+  const pool = mesh(
+    new THREE.PlaneGeometry(3.0, 2.4),
+    new THREE.MeshBasicMaterial({ map: poolTex, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })
+  );
   pool.rotation.x = -Math.PI / 2;
-  pool.position.set(0.35, 0.02, 1.2);
+  pool.rotation.z = 0.5;
+  pool.position.set(0.75, 0.025, 0.8);
   group.add(pool);
 
-  /* ── دیوار چراغ‌ها ── */
-  const wallPanel = mesh(
-    new THREE.BoxGeometry(2.5, 2.5, 0.08),
-    stdMat({ map: canvasTexture(512, 512, (ctx, w, h) => {
-      ctx.fillStyle = '#1a1712';
+  /* ── هالهٔ درخشش چراغ‌ها ── */
+  const haloTex = canvasTexture(
+    128,
+    128,
+    (ctx, w, h) => {
+      const g = ctx.createRadialGradient(w / 2, h / 2, 2, w / 2, h / 2, w / 2);
+      g.addColorStop(0, 'rgba(255,236,190,1)');
+      g.addColorStop(0.25, 'rgba(255,200,120,0.65)');
+      g.addColorStop(0.6, 'rgba(255,170,80,0.2)');
+      g.addColorStop(1, 'rgba(255,150,60,0)');
+      ctx.fillStyle = g;
       ctx.fillRect(0, 0, w, h);
-      ctx.strokeStyle = 'rgba(245,185,66,0.22)';
-      ctx.lineWidth = 8;
-      ctx.strokeRect(10, 10, w - 20, h - 20);
-      for (let i = 0; i < 40; i += 1) {
-        ctx.fillStyle = 'rgba(0,0,0,0.3)';
-        ctx.fillRect(20 + (i * 67) % (w - 40), 20 + (i * 131) % (h - 40), 4, 4);
-      }
-    }, { wrap: false }), roughness: 0.85 })
+    },
+    { wrap: false }
   );
-  wallPanel.position.set(0, 1.62, -ROOM.d / 2 + 0.05);
+
+  /* ── دیوار چراغ‌ها (دیوار شمالی) ── */
+  const wallTex = canvasTexture(
+    640,
+    560,
+    (ctx, w, h) => {
+      const bg = ctx.createLinearGradient(0, 0, 0, h);
+      bg.addColorStop(0, '#1a2233');
+      bg.addColorStop(0.55, '#121826');
+      bg.addColorStop(1, '#0c101a');
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, 0, w, h);
+      // نقش هندسی آرت‌دکو
+      ctx.strokeStyle = 'rgba(214,176,104,0.16)';
+      ctx.lineWidth = 3;
+      ctx.strokeRect(22, 22, w - 44, h - 44);
+      ctx.strokeStyle = 'rgba(214,176,104,0.1)';
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(34, 34, w - 68, h - 68);
+      ctx.save();
+      ctx.translate(w / 2, h / 2);
+      for (let i = 0; i < 3; i += 1) {
+        ctx.strokeStyle = `rgba(190,160,110,${0.1 - i * 0.025})`;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(0, 0, 150 + i * 60, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      for (let k = 0; k < 16; k += 1) {
+        const a = (k / 16) * Math.PI * 2;
+        ctx.strokeStyle = 'rgba(190,160,110,0.09)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(Math.cos(a) * 80, Math.sin(a) * 80);
+        ctx.lineTo(Math.cos(a) * 250, Math.sin(a) * 250);
+        ctx.stroke();
+        ctx.fillStyle = 'rgba(214,176,104,0.28)';
+        ctx.beginPath();
+        ctx.arc(Math.cos(a) * 250, Math.sin(a) * 250, 4, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+      for (let i = 0; i < 900; i += 1) {
+        ctx.fillStyle = `rgba(255,255,255,${(i % 7) * 0.004})`;
+        ctx.fillRect((i * 197) % w, (i * 113) % h, 2, 2);
+      }
+    },
+    { wrap: false }
+  );
+  const wallPanel = mesh(new THREE.BoxGeometry(3.1, 2.7, 0.08), stdMat({ map: wallTex, roughness: 0.62, metalness: 0.25 }));
+  wallPanel.position.set(0, 1.74, -ROOM.d / 2 + 0.06);
   group.add(wallPanel);
 
-  const brass = metalMat({ color: 0x9a7a3a, roughness: 0.35, metalness: 0.9 });
+  // قاب چوبی-برنجی دور پنل
+  const frameWood = stdMat({ color: 0x3a2a1a, roughness: 0.48, metalness: 0.3 });
+  const frameBrass = metalMat({ color: 0xb08a3a, roughness: 0.32, metalness: 0.9 });
+  const fz = -ROOM.d / 2 + 0.1;
+  const frameBars = [
+    [new THREE.BoxGeometry(3.32, 0.1, 0.16), 0, 3.14, fz],
+    [new THREE.BoxGeometry(3.32, 0.1, 0.16), 0, 0.34, fz],
+    [new THREE.BoxGeometry(0.1, 2.9, 0.16), -1.61, 1.74, fz],
+    [new THREE.BoxGeometry(0.1, 2.9, 0.16), 1.61, 1.74, fz],
+  ];
+  for (const [geo, x, y, z] of frameBars) {
+    const m = mesh(geo, frameWood);
+    m.position.set(x, y, z);
+    group.add(m);
+  }
+  const brassBars = [
+    [new THREE.BoxGeometry(3.14, 0.025, 0.03), 0, 3.075, -ROOM.d / 2 + 0.17],
+    [new THREE.BoxGeometry(3.14, 0.025, 0.03), 0, 0.405, -ROOM.d / 2 + 0.17],
+    [new THREE.BoxGeometry(0.025, 2.7, 0.03), -1.555, 1.74, -ROOM.d / 2 + 0.17],
+    [new THREE.BoxGeometry(0.025, 2.7, 0.03), 1.555, 1.74, -ROOM.d / 2 + 0.17],
+  ];
+  for (const [geo, x, y, z] of brassBars) {
+    const m = mesh(geo, frameBrass);
+    m.position.set(x, y, z);
+    group.add(m);
+  }
+
+  const brass = metalMat({ color: 0xb08a3a, roughness: 0.32, metalness: 0.9 });
   for (let i = 0; i < 9; i += 1) {
     const row = Math.floor(i / 3);
     const col = i % 3;
     const lamp = new THREE.Group();
-    const back = mesh(new THREE.CylinderGeometry(0.09, 0.11, 0.05, 14), brass);
+    const back = mesh(new THREE.CylinderGeometry(0.1, 0.115, 0.05, 18), brass);
     back.rotation.x = Math.PI / 2;
     lamp.add(back);
-    const ring = mesh(new THREE.TorusGeometry(0.085, 0.014, 10, 26), brass);
+    const ring = mesh(new THREE.TorusGeometry(0.095, 0.016, 10, 28), brass);
     ring.position.z = 0.05;
     lamp.add(ring);
-    const bulb = mesh(
-      new THREE.SphereGeometry(0.065, 16, 16),
-      stdMat({ color: 0x3a3428, emissive: 0xffc36b, emissiveIntensity: 0.05, roughness: 0.3 })
-    );
-    bulb.position.z = 0.07;
+    const bulbMat = stdMat({ color: 0x3a3428, emissive: 0xffc36b, emissiveIntensity: 0.03, roughness: 0.25 });
+    const bulb = mesh(new THREE.SphereGeometry(0.075, 18, 18), bulbMat);
+    bulb.position.z = 0.085;
     lamp.add(bulb);
-    const cap = mesh(new THREE.ConeGeometry(0.1, 0.09, 14, 1, true), stdMat({ color: 0x6a5a3a, roughness: 0.5, side: THREE.DoubleSide }));
+    const cap = mesh(
+      new THREE.ConeGeometry(0.11, 0.1, 16, 1, true),
+      stdMat({ color: 0x7a6844, roughness: 0.45, metalness: 0.35, side: THREE.DoubleSide })
+    );
     cap.position.z = 0.02;
     cap.rotation.x = -Math.PI / 2;
     lamp.add(cap);
 
-    const light = new THREE.PointLight(0xffc36b, 2.6, 4.2, 2);
-    light.position.z = 0.3;
+    const halo = mesh(
+      new THREE.PlaneGeometry(0.62, 0.62),
+      new THREE.MeshBasicMaterial({
+        map: haloTex,
+        transparent: true,
+        opacity: 0.75,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      })
+    );
+    halo.position.z = 0.13;
+    halo.visible = false;
+    lamp.add(halo);
+
+    const light = new THREE.PointLight(0xffc070, 12, 7, 2);
+    light.position.z = 0.55;
+    light.visible = false;
     lamp.add(light);
 
-    lamp.position.set(-0.85 + col * 0.85, 0.85 + (2 - row) * 0.78, -ROOM.d / 2 + 0.13);
+    lamp.position.set(-0.9 + col * 0.9, 1.14 + (2 - row) * 0.6, -ROOM.d / 2 + 0.14);
     group.add(lamp);
     lamps.push(lamp);
     lampLights.push(light);
+    lampBulbs.push(bulb);
+    lampHalos.push(halo);
     hotspots.push({
       id: `lamp-${i}`,
       object: lamp,
@@ -125,6 +255,20 @@ export function buildRoom3() {
     });
   }
 
+  /* ── شمعدان‌های دیواری روی دیوار شرقی ── */
+  const sconceA = makeSconce();
+  sconceA.position.set(ROOM.w / 2 - 0.12, 2.1, 1.5);
+  sconceA.rotation.y = -Math.PI / 2;
+  sconceA.userData.light.intensity = 8;
+  sconceA.userData.light.distance = 6;
+  group.add(sconceA);
+  const sconceB = makeSconce();
+  sconceB.position.set(ROOM.w / 2 - 0.12, 2.1, -1.3);
+  sconceB.rotation.y = -Math.PI / 2;
+  sconceB.userData.light.intensity = 8;
+  sconceB.userData.light.distance = 6;
+  group.add(sconceB);
+
   const lastState = [...Array(9)].map(() => null);
 
   return {
@@ -133,27 +277,31 @@ export function buildRoom3() {
     colliders,
     spawn: { pos: [0, 2.1], yaw: 0 },
     bounds: shell.bounds,
-    ambient: { intensity: 0.05, color: 0x4a5570 },
-    hemi: { sky: 0x2a3448, ground: 0x14100c, intensity: 0.09 },
-    fog: new THREE.FogExp2(0x05070c, 0.05),
+    ambient: { intensity: 0.4, color: 0x93a4c8 },
+    hemi: { sky: 0x9fb6e4, ground: 0x4a3626, intensity: 0.55 },
+    fog: new THREE.FogExp2(0x0d1422, 0.014),
     update(state, dt, t) {
       const lights = state?.lights || [];
-      let lit = 0;
       for (let i = 0; i < 9; i += 1) {
         const on = Boolean(lights[i]);
-        if (on) lit += 1;
         if (lastState[i] !== on) {
           lastState[i] = on;
           lampLights[i].visible = on;
-          lamps[i].children[2].material.emissiveIntensity = on ? 2.2 : 0.05;
-          lamps[i].children[2].material.color.set(on ? 0xffe9c0 : 0x3a3428);
+          lampHalos[i].visible = on;
+          lampBulbs[i].material.emissiveIntensity = on ? 3.4 : 0.03;
+          lampBulbs[i].material.color.set(on ? 0xfff0cc : 0x3a3428);
         }
         if (on) {
-          lampLights[i].intensity = 2.6 + Math.sin(t * 9 + i * 1.7) * 0.22;
+          lampLights[i].intensity = 12 + Math.sin(t * 7 + i * 1.7) * 0.7;
+          const s = 0.95 + Math.sin(t * 5 + i * 1.3) * 0.08;
+          lampHalos[i].scale.setScalar(s);
+          lampHalos[i].material.opacity = 0.66 + Math.sin(t * 6 + i) * 0.08;
         }
       }
-      beam.material.opacity = 0.13 + Math.sin(t * 0.7) * 0.03;
-      moon.intensity = 30 + Math.sin(t * 0.9) * 2;
+      beam.material.opacity = 0.13 + Math.sin(t * 0.7) * 0.025;
+      moon.intensity = 55 + Math.sin(t * 0.9) * 3;
+      sconceA.userData.light.intensity = 8 + Math.sin(t * 6.9) * 0.5;
+      sconceB.userData.light.intensity = 8 + Math.sin(t * 7.4 + 1.4) * 0.5;
     },
   };
 }
