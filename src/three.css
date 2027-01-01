@@ -34,6 +34,47 @@
   height: 100% !important;
 }
 
+/* رنگ‌بندی سینمایی: وینیت ملایم + دانهٔ فیلم */
+.r3d-grade {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  border-radius: inherit;
+  background:
+    radial-gradient(125% 105% at 50% 46%, rgba(0, 0, 0, 0) 46%, rgba(0, 0, 0, 0.16) 74%, rgba(0, 0, 0, 0.46) 100%),
+    linear-gradient(180deg, rgba(6, 8, 14, 0.12), rgba(0, 0, 0, 0) 22%, rgba(0, 0, 0, 0) 78%, rgba(6, 4, 2, 0.2));
+}
+
+.r3d-grade::after {
+  content: '';
+  position: absolute;
+  inset: -20%;
+  opacity: 0.055;
+  mix-blend-mode: overlay;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  background-size: 180px 180px;
+  animation: r3dGrain 1.4s steps(4) infinite;
+}
+
+@keyframes r3dGrain {
+  0% {
+    transform: translate(0, 0);
+  }
+  25% {
+    transform: translate(-2%, 1.5%);
+  }
+  50% {
+    transform: translate(1.5%, -2%);
+  }
+  75% {
+    transform: translate(-1%, -1%);
+  }
+  100% {
+    transform: translate(2%, 1%);
+  }
+}
+
 .r3d-loading {
   position: absolute;
   inset: 0;
@@ -525,5 +566,9 @@
   .r3d-fadein,
   .r3d-hint-toast {
     animation-duration: 0.01ms !important;
+  }
+
+  .r3d-grade::after {
+    animation: none !important;
   }
 }

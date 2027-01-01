@@ -16,6 +16,7 @@ import { buildRoom12 } from './builders/room12.js';
 import { buildRoom13 } from './builders/room13.js';
 import { buildRoom14 } from './builders/room14.js';
 import { makeDustField } from './effects.js';
+import { applyRealism } from './realism.js';
 import { footstep, playSfx, setListener, unlockAudio } from '../lib/sound.js';
 
 const BUILDERS = {
@@ -60,9 +61,13 @@ function detectQuality(renderer) {
   const mem = navigator.deviceMemory || 4;
   const lowEnd = software || cores <= 2 || mem <= 2;
   const bloom = forced === '1' ? true : forced === '0' ? false : !lowEnd;
+  const shadowsParam = params.get('shadows');
+  const shadows = shadowsParam === '1' ? true : shadowsParam === '0' ? false : !lowEnd;
   return {
     bloom,
     forced: forced === '1' || forced === '0',
+    shadows,
+    shadowsForced: shadowsParam === '1' || shadowsParam === '0',
     lowEnd,
     software,
     rendererName,
@@ -113,6 +118,11 @@ export default function Room3D({ room, state, onAction, frozen = false, apiRef, 
       renderer.setSize(mount.clientWidth || 800, mount.clientHeight || 500);
       renderer.toneMapping = THREE.ACESFilmicToneMapping;
       renderer.toneMappingExposure = 0.95;
+      const quality = detectQuality(renderer);
+      if (quality.shadows) {
+        renderer.shadowMap.enabled = true;
+        renderer.shadowMap.type = quality.software ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
+      }
       mount.appendChild(renderer.domElement);
       renderer.domElement.className = 'r3d-canvas';
 
@@ -120,7 +130,6 @@ export default function Room3D({ room, state, onAction, frozen = false, apiRef, 
       const camera = new THREE.PerspectiveCamera(72, 1, 0.05, 60);
       camera.rotation.order = 'YXZ';
 
-      const quality = detectQuality(renderer);
       unlockAudio();
 
       const builder = BUILDERS[room]?.();
@@ -142,6 +151,7 @@ export default function Room3D({ room, state, onAction, frozen = false, apiRef, 
       let postfxFailed = false;
       let frameCount = 0;
       let slowFrames = 0;
+      let realismState = { shadows: false, shadowLights: 0, env: false };
       const publishRender = () => {
         window.__ehRender = {
           room,
@@ -152,6 +162,9 @@ export default function Room3D({ room, state, onAction, frozen = false, apiRef, 
             dust: quality.lowEnd ? 40 : 90,
             quality: quality.software ? 'software' : quality.rendererName || 'hardware',
             fov: Math.round(camera.fov * 10) / 10,
+            shadows: realismState.shadows,
+            shadowLights: realismState.shadowLights,
+            env: realismState.env,
             models: window.__ehAssets?.models || null,
           }),
         };
@@ -199,6 +212,12 @@ export default function Room3D({ room, state, onAction, frozen = false, apiRef, 
           lamps.push(o);
         }
       });
+
+      // واقع‌گرایی: محیط بازتابی، نقشه‌های نرمال/زبری، سایه‌های واقعی و سایه‌های تماسی
+      const realism = applyRealism(renderer, scene, builder, quality);
+      realismState = realism;
+      publishRender();
+      cleanups.push(() => realism.dispose());
 
       const spawn = builder.spawn || { pos: [0, 0], yaw: 0 };
       const player = {
@@ -744,6 +763,7 @@ export default function Room3D({ room, state, onAction, frozen = false, apiRef, 
   return (
     <div ref={wrapRef} data-room={room} className={`r3d-wrap ${locked ? 'is-locked' : ''} ${isTouch ? 'is-touch' : ''}`}>
       <div ref={mountRef} className="r3d-mount" />
+      <div className="r3d-grade" aria-hidden="true" />
       {webglError && <div className="r3d-loading">مرورگر شما WebGL را پشتیبانی نمی‌کند؛ صحنهٔ سه‌بعدی بارگیری نشد.</div>}
       {!ready && !webglError && <div className="r3d-loading">در حال آماده‌سازی اتاق…</div>}
       <div className="r3d-fadein" aria-hidden="true" />
