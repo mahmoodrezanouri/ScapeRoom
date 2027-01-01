@@ -24,6 +24,7 @@ export default function App() {
   });
 
   const wsRef = useRef(null);
+  const voiceBusRef = useRef(null);
   const toastTimer = useRef(null);
   const toastSeq = useRef(0);
   const nowOffsetRef = useRef(0);
@@ -47,17 +48,18 @@ export default function App() {
   useEffect(() => () => clearTimeout(toastTimer.current), []);
 
   const send = useCallback(
-    (msg) => {
+    (msg, opts) => {
+      const silent = Boolean(opts && opts.silent);
       const ws = wsRef.current;
       if (!ws || ws.readyState !== WebSocket.OPEN) {
-        showToast('اتصال به سرور برقرار نیست؛ چند لحظه صبر کن.', 'error');
+        if (!silent) showToast('اتصال به سرور برقرار نیست؛ چند لحظه صبر کن.', 'error');
         return false;
       }
       try {
         ws.send(JSON.stringify(msg));
         return true;
       } catch {
-        showToast('ارسال پیام ناموفق بود.', 'error');
+        if (!silent) showToast('ارسال پیام ناموفق بود.', 'error');
         return false;
       }
     },
@@ -93,6 +95,10 @@ export default function App() {
           break;
         case 'error':
           showToast(msg.message, 'error');
+          break;
+        case 'voice:roster':
+        case 'voice:signal':
+          voiceBusRef.current?.(msg);
           break;
         default:
           break;
@@ -231,6 +237,7 @@ export default function App() {
         send={send}
         nowOffsetRef={nowOffsetRef}
         showToast={showToast}
+        voiceBusRef={voiceBusRef}
       />
     );
   }

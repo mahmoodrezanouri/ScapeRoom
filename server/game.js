@@ -300,6 +300,7 @@ export function createGame({ send, getUrls }) {
       feed: [],
       lastEvent: null,
       cooldowns: {},
+      voice: new Set(),
     };
     team.members.push({ id: clientId, name: playerName, color: PLAYER_COLORS[0], joinedAt: Date.now() });
     client.name = playerName;
@@ -338,6 +339,7 @@ export function createGame({ send, getUrls }) {
         : `${playerName} به تیم پیوست.`;
     pushEvent(team, 'member-joined', 'info', text);
     send(clientId, { type: 'joined', teamId: team.id });
+    send(clientId, voiceRoster(team));
     sendTeam(team);
     broadcastLobby();
   }
@@ -350,6 +352,7 @@ export function createGame({ send, getUrls }) {
     const member = team.members.find((m) => m.id === clientId);
     team.members = team.members.filter((m) => m.id !== clientId);
     client.teamId = null;
+    const leftVoice = Boolean(team.voice && team.voice.delete(clientId));
 
     if (member) {
       const text =
@@ -367,6 +370,7 @@ export function createGame({ send, getUrls }) {
         pushEvent(team, 'leader-changed', 'info', `${team.members[0].name} حالا سرگروه تیم است.`);
       }
       sendTeam(team);
+      if (leftVoice) broadcastVoice(team);
     }
     broadcastLobby();
   }
@@ -425,8 +429,56 @@ export function createGame({ send, getUrls }) {
     results = results.filter((r) => r.teamId !== team.id);
 
     pushEvent(team, 'restarted', 'info', 'تیم برای یک بازی تازه به اتاق انتظار برگشت.');
+    if (team.voice && team.voice.size > 0) {
+      team.voice.clear();
+      broadcastVoice(team);
+    }
     sendTeam(team);
     broadcastLobby();
+  }
+
+  // ── هندلرهای مکالمهٔ صوتی (فقط سیگنالینگ WebRTC؛ صدا مستقیم بین اعضا رد و بدل می‌شود) ──
+
+  function voiceRoster(team) {
+    return { type: 'voice:roster', members: team.voice ? [...team.voice] : [] };
+  }
+
+  function broadcastVoice(team) {
+    const payload = voiceRoster(team);
+    for (const member of team.members) send(member.id, payload);
+  }
+
+  function handleVoiceJoin(clientId) {
+    const team = getTeamOf(clientId);
+    if (!team) return;
+    if (!team.voice) team.voice = new Set();
+    if (team.voice.has(clientId)) return;
+    team.voice.add(clientId);
+    broadcastVoice(team);
+  }
+
+  function handleVoiceLeave(clientId) {
+    const team = getTeamOf(clientId);
+    if (!team || !team.voice) return;
+    if (team.voice.delete(clientId)) broadcastVoice(team);
+  }
+
+  function handleVoiceSignal(clientId, msg) {
+    const team = getTeamOf(clientId);
+    if (!team || !team.voice || !team.voice.has(clientId)) return;
+    const to = msg.to;
+    if (typeof to !== 'string' || to === clientId || !team.voice.has(to)) return;
+    const data = msg.data;
+    if (!data || typeof data !== 'object' || Array.isArray(data)) return;
+    if (data.type !== 'offer' && data.type !== 'answer' && data.type !== 'candidate') return;
+    let size;
+    try {
+      size = JSON.stringify(data).length;
+    } catch {
+      return;
+    }
+    if (size > 65536) return;
+    send(to, { type: 'voice:signal', from: clientId, data });
   }
 
   // ── هندلرها: اتاق ۱ ───────────────────────────────────────────────────
@@ -809,6 +861,9 @@ export function createGame({ send, getUrls }) {
     'team:leave': handleLeave,
     'team:start': handleStart,
     'team:restart': handleRestart,
+    'voice:join': handleVoiceJoin,
+    'voice:leave': handleVoiceLeave,
+    'voice:signal': handleVoiceSignal,
     'room1:guess': handleRoom1Guess,
     'room2:toggle': handleRoom2Toggle,
     'room2:test': handleRoom2Test,

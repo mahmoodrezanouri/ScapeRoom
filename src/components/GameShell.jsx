@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ROOMS, ROOM_ORDER } from '../../shared/content.js';
-import { formatTime } from '../lib/format.js';
+import { faDigits, formatTime } from '../lib/format.js';
+import { useVoice } from '../lib/useVoice.js';
 import ActivityFeed from './ActivityFeed.jsx';
 import { ConfirmDialog } from './ui.jsx';
 import Room1 from '../rooms/Room1.jsx';
@@ -48,11 +49,13 @@ function useElapsed(team, nowOffsetRef) {
   return Math.max(0, Date.now() + (nowOffsetRef.current || 0) - team.startAt);
 }
 
-export default function GameShell({ team, clientId, send, nowOffsetRef }) {
+export default function GameShell({ team, clientId, send, nowOffsetRef, showToast, voiceBusRef }) {
   const [confirmLeave, setConfirmLeave] = useState(false);
   const elapsed = useElapsed(team, nowOffsetRef);
   const CurrentRoom = ROOM_COMPONENTS[team.room];
   const stepperRef = useRef(null);
+  const voice = useVoice({ team, clientId, send, busRef: voiceBusRef, showToast });
+  const speakingSet = new Set(voice.speaking);
 
   useEffect(() => {
     const el = stepperRef.current?.querySelector('.step.current');
@@ -97,6 +100,42 @@ export default function GameShell({ team, clientId, send, nowOffsetRef }) {
               {formatTime(elapsed)}
             </span>
           </div>
+          <div className="voice-controls" aria-label="مکالمهٔ صوتی تیم">
+            {voice.joined ? (
+              <>
+                <button
+                  type="button"
+                  data-voice="mute"
+                  className={`btn small voice-btn ${voice.muted ? 'muted' : 'live'}`}
+                  onClick={voice.toggleMute}
+                  title={voice.muted ? 'روشن کردن میکروفن' : 'خاموش کردن میکروفن'}
+                  aria-pressed={voice.muted}
+                >
+                  {voice.muted ? '🔇 خاموش' : '🎙️ صحبت'}
+                </button>
+                <button
+                  type="button"
+                  data-voice="leave"
+                  className="btn ghost small"
+                  onClick={voice.leave}
+                  title="قطع مکالمهٔ صوتی"
+                >
+                  📞 قطع
+                </button>
+              </>
+            ) : (
+              <button
+                type="button"
+                data-voice="join"
+                className="btn ghost small"
+                onClick={voice.join}
+                disabled={voice.busy}
+                title="پیوستن به مکالمهٔ صوتی تیم (نیاز به اجازهٔ میکروفن)"
+              >
+                {voice.busy ? '… در حال اتصال' : '🎙️ مکالمهٔ صوتی'}
+              </button>
+            )}
+          </div>
           <button type="button" className="btn ghost small" onClick={() => setConfirmLeave(true)}>
             🚪 خروج از بازی
           </button>
@@ -112,15 +151,32 @@ export default function GameShell({ team, clientId, send, nowOffsetRef }) {
           <div className="card members-mini">
             <h3 className="side-title">👥 هم‌تیمی‌ها ({team.members.length})</h3>
             <div className="mini-members">
-              {team.members.map((m) => (
-                <span key={m.id} className="mini-member">
-                  <span className="member-dot" style={{ background: m.color }} aria-hidden="true" />
-                  {m.name}
-                  {m.id === clientId ? ' (شما)' : ''}
-                  {m.id === team.leaderId ? ' 👑' : ''}
-                </span>
-              ))}
+              {team.members.map((m) => {
+                const talking = speakingSet.has(m.id);
+                return (
+                  <span key={m.id} className={`mini-member ${talking ? 'speaking' : ''}`}>
+                    <span className="member-dot" style={{ background: m.color }} aria-hidden="true" />
+                    {m.name}
+                    {m.id === clientId ? ' (شما)' : ''}
+                    {m.id === team.leaderId ? ' 👑' : ''}
+                    {talking ? (
+                      <span className="speak-indicator" aria-label="در حال صحبت">
+                        <i />
+                        <i />
+                        <i />
+                      </span>
+                    ) : null}
+                  </span>
+                );
+              })}
             </div>
+            {voice.joined ? (
+              <p className="voice-status" data-voice-status="joined">
+                <span className="voice-live-dot" aria-hidden="true" />
+                مکالمهٔ صوتی فعال است
+                {voice.roster.length > 1 ? ` · ${faDigits(voice.roster.length)} نفر در تماس` : ' · منتظر هم‌تیمی‌ها'}
+              </p>
+            ) : null}
           </div>
           <ActivityFeed feed={team.feed} />
         </aside>

@@ -163,6 +163,90 @@ async function main() {
     const teamC = (await pTeamC).team;
     await pLobby;
 
+    // ── مکالمهٔ صوتی: سیگنالینگ WebRTC فقط بین اعضای صوتی همان تیم ──
+    let pRosterA = a.waitFor(
+      (m) => m.type === 'voice:roster' && m.members.includes(a.clientId),
+      'voice roster with A'
+    );
+    let pRosterB = b.waitFor(
+      (m) => m.type === 'voice:roster' && m.members.includes(a.clientId),
+      'voice roster seen by B'
+    );
+    a.send({ type: 'voice:join' });
+    await pRosterA;
+    const rosterB = await pRosterB;
+    ok(
+      rosterB.members.length === 1 && rosterB.members[0] === a.clientId,
+      'عضو با پیوستن به مکالمهٔ صوتی در فهرست صوتی تیم دیده می‌شود'
+    );
+
+    // وقتی B هنوز وارد صدا نشده، سیگنال A به B نباید منتقل شود
+    a.send({ type: 'voice:signal', to: b.clientId, data: { type: 'offer', sdp: 'not-yet' } });
+
+    pRosterA = a.waitFor(
+      (m) => m.type === 'voice:roster' && m.members.length === 2,
+      'A sees both in voice'
+    );
+    pRosterB = b.waitFor(
+      (m) => m.type === 'voice:roster' && m.members.length === 2,
+      'B sees both in voice'
+    );
+    b.send({ type: 'voice:join' });
+    await Promise.all([pRosterA, pRosterB]);
+
+    // سیگنال offer از A به B باید با شناسهٔ فرستنده منتقل شود
+    const pSigB = b.waitFor(
+      (m) => m.type === 'voice:signal' && m.from === a.clientId,
+      'signal delivered to B'
+    );
+    a.send({ type: 'voice:signal', to: b.clientId, data: { type: 'offer', sdp: 'fake-sdp' } });
+    const sig = await pSigB;
+    ok(sig.data.type === 'offer' && sig.data.sdp === 'fake-sdp', 'سیگنال WebRTC باید به هم‌تیمی برسد');
+
+    // سیگنال به خود یا با نوع نامعتبر نادیده گرفته می‌شود
+    let badSig = null;
+    try {
+      badSig = await b.waitFor(
+        (m) => m.type === 'voice:signal' && m.from === a.clientId && m.data?.sdp === 'bad',
+        'invalid signal filtered',
+        200
+      );
+    } catch {
+      // انتظار می‌رود چیزی نرسد
+    }
+    a.send({ type: 'voice:signal', to: b.clientId, data: { type: 'hack', sdp: 'bad' } });
+    await sleep(220);
+    ok(badSig === null, 'سیگنال صوتی با نوع نامعتبر نباید منتقل شود');
+
+    // عضو تیم دیگر نباید بتواند سیگنالی به این تیم بفرستد یا دریافت کند
+    c.send({ type: 'voice:join' });
+    c.send({ type: 'voice:signal', to: a.clientId, data: { type: 'offer', sdp: 'cross-team' } });
+    let leaked = null;
+    try {
+      leaked = await a.waitFor(
+        (m) => m.type === 'voice:signal' && m.from === c.clientId,
+        'cross-team signal blocked',
+        220
+      );
+    } catch {
+      // انتظار می‌رود چیزی نرسد
+    }
+    ok(leaked === null, 'سیگنال صوتی تیم دیگر نباید به این تیم برسد');
+
+    // خروج از مکالمهٔ صوتی فهرست را به‌روز می‌کند
+    pRosterB = b.waitFor(
+      (m) => m.type === 'voice:roster' && m.members.length === 1 && !m.members.includes(a.clientId),
+      'A left voice'
+    );
+    a.send({ type: 'voice:leave' });
+    const afterLeave = await pRosterB;
+    ok(
+      afterLeave.members.length === 1 && afterLeave.members[0] === b.clientId,
+      'خروج از مکالمهٔ صوتی باید فهرست اعضای صدا را به‌روز کند'
+    );
+    b.send({ type: 'voice:leave' });
+    await sleep(60);
+
     // ── قوانین: فقط سرگروه شروع می‌کند ──
     pErr = b.error('non-leader start');
     b.send({ type: 'team:start' });
