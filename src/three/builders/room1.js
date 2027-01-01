@@ -329,9 +329,9 @@ export function buildRoom1() {
     colliders,
     spawn: { pos: [0, 2.6], yaw: 0 },
     bounds: shell.bounds,
-    ambient: { intensity: 0.34, color: 0x8a7a66 },
-    hemi: { sky: 0x5a4c6e, ground: 0x2a1c0c, intensity: 0.35 },
-    fog: new THREE.FogExp2(0x0a0810, 0.028),
+    ambient: { intensity: 0.46, color: 0x9a8872 },
+    hemi: { sky: 0x6a5c7e, ground: 0x33230f, intensity: 0.44 },
+    fog: new THREE.FogExp2(0x0c0a12, 0.02),
     update(state, dt, t) {
       const code = state?.code || '';
       const pending = Boolean(state?.pending);
@@ -340,8 +340,8 @@ export function buildRoom1() {
         lastPending = pending;
         drawDisplay(code, pending);
       }
-      chandelier.userData.light.intensity = 26 + Math.sin(t * 9.3) * 1.6 + Math.sin(t * 3.1) * 1.1;
-      candles.userData.light.intensity = 4.5 + Math.sin(t * 12.7) * 0.7 + Math.sin(t * 5.3) * 0.4;
+      chandelier.userData.light.intensity = 33 + Math.sin(t * 9.3) * 1.6 + Math.sin(t * 3.1) * 1.1;
+      candles.userData.light.intensity = 5.5 + Math.sin(t * 12.7) * 0.7 + Math.sin(t * 5.3) * 0.4;
       for (const f of candles.userData.flames) {
         f.scale.setScalar(0.85 + Math.sin(t * 14 + f.position.x * 20) * 0.18);
       }

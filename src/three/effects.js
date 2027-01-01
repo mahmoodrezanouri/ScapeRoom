@@ -90,10 +90,11 @@ export function makeLightBeam({
 }
 
 /**
- * میدان غبار معلق داخل اتاق: ذرات ریز با حرکت آرام شناور
+ * میدان غبار معلق داخل اتاق: ذرات بسیار ریز و کم‌رنگ که آرام شناورند.
+ * اندازه در شیدر کنترل می‌شود تا ذرات نزدیک دوربین بزرگ و پشمالو نشوند.
  * @param {{ bounds?: {min:{x:number,z:number}, max:{x:number,z:number}}, size?: {w:number,d:number,h:number}, height?: number, color?: number, count?: number }} opts
  */
-export function makeDustField({ bounds, size, height = 3.6, color = 0xffe9c4, count = 110 } = {}) {
+export function makeDustField({ bounds, size, height = 3.6, color = 0xffe2b8, count = 90 } = {}) {
   let w;
   let d;
   let cx = 0;
@@ -114,9 +115,10 @@ export function makeDustField({ bounds, size, height = 3.6, color = 0xffe9c4, co
   const base = new Float32Array(count * 3);
   const pos = new Float32Array(count * 3);
   const phase = new Float32Array(count);
+  const sizes = new Float32Array(count);
   for (let i = 0; i < count; i += 1) {
     const x = cx + (Math.random() - 0.5) * (w - 0.5);
-    const y = 0.25 + Math.random() * (height - 0.5);
+    const y = 0.35 + Math.random() * (height - 0.7);
     const z = cz + (Math.random() - 0.5) * (d - 0.5);
     base[i * 3] = x;
     base[i * 3 + 1] = y;
@@ -125,22 +127,51 @@ export function makeDustField({ bounds, size, height = 3.6, color = 0xffe9c4, co
     pos[i * 3 + 1] = y;
     pos[i * 3 + 2] = z;
     phase[i] = Math.random() * Math.PI * 2;
+    sizes[i] = 0.5 + Math.random() * 0.75;
   }
 
   const geo = new THREE.BufferGeometry();
   const attr = new THREE.BufferAttribute(pos, 3);
   attr.setUsage(THREE.DynamicDrawUsage);
   geo.setAttribute('position', attr);
+  geo.setAttribute('aSize', new THREE.BufferAttribute(sizes, 1));
 
-  const mat = new THREE.PointsMaterial({
-    map: glowTexture(),
-    color,
-    size: 0.07,
-    sizeAttenuation: true,
+  const tint = new THREE.Color(color).multiplyScalar(0.62);
+  const mat = new THREE.ShaderMaterial({
+    uniforms: {
+      uMap: { value: glowTexture() },
+      uColor: { value: tint },
+      uOpacity: { value: 0.46 },
+      uScale: { value: 620 },
+    },
+    vertexShader: `
+      attribute float aSize;
+      uniform float uScale;
+      varying float vFade;
+      void main() {
+        vec4 mv = modelViewMatrix * vec4(position, 1.0);
+        gl_Position = projectionMatrix * mv;
+        float dist = max(0.3, -mv.z);
+        gl_PointSize = clamp(aSize * uScale * 0.013 / dist, 1.0, 7.5);
+        vFade = smoothstep(0.45, 1.65, dist);
+      }
+    `,
+    fragmentShader: `
+      uniform sampler2D uMap;
+      uniform vec3 uColor;
+      uniform float uOpacity;
+      varying float vFade;
+      void main() {
+        float mask = texture2D(uMap, gl_PointCoord).a;
+        float a = mask * uOpacity * vFade;
+        if (a < 0.012) discard;
+        gl_FragColor = vec4(uColor, a);
+      }
+    `,
     transparent: true,
-    opacity: 0.34,
     depthWrite: false,
     blending: THREE.AdditiveBlending,
+    toneMapped: false,
   });
 
   const points = new THREE.Points(geo, mat);
@@ -155,8 +186,14 @@ export function makeDustField({ bounds, size, height = 3.6, color = 0xffe9c4, co
       pos[i * 3 + 2] = base[i * 3 + 2] + Math.cos(t * 0.13 + p * 0.8) * 0.22;
     }
     attr.needsUpdate = true;
-    mat.opacity = 0.3 + Math.sin(t * 0.6) * 0.06;
+    mat.uniforms.uOpacity.value = 0.44 + Math.sin(t * 0.6) * 0.06;
   };
 
-  return { points, update };
+  /** هم‌خوانی اندازهٔ ذرات با ارتفاع فریم‌بافر (بعد از تغییر اندازه پنجره) */
+  const setViewportHeight = (px, fovDeg = 72) => {
+    const h = Math.max(2, Number(px) || 900);
+    mat.uniforms.uScale.value = h / 2 / Math.tan((fovDeg * Math.PI) / 360);
+  };
+
+  return { points, update, setViewportHeight };
 }

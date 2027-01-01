@@ -128,12 +128,12 @@ export default function Room3D({ room, state, onAction, frozen = false, apiRef, 
       scene.add(builder.group);
       if (builder.fog) scene.fog = builder.fog;
 
-      // غبار معلق در نور اتاق
+      // غبار معلق در نور اتاق (ذرات ریز و کم‌رنگ)
       const dust = makeDustField({
         bounds: builder.bounds,
         height: builder.height || 3.8,
-        color: builder.dustColor || 0xffe7bf,
-        count: quality.lowEnd ? 55 : 120,
+        color: builder.dustColor || 0xffe2b8,
+        count: quality.lowEnd ? 40 : 90,
       });
       scene.add(dust.points);
 
@@ -149,7 +149,7 @@ export default function Room3D({ room, state, onAction, frozen = false, apiRef, 
             bloom: Boolean(postfx),
             bloomForced: quality.forced,
             compose: postfx ? 'bloom' : 'direct',
-            dust: quality.lowEnd ? 55 : 120,
+            dust: quality.lowEnd ? 40 : 90,
             quality: quality.software ? 'software' : quality.rendererName || 'hardware',
             models: window.__ehAssets?.models || null,
           }),
@@ -427,6 +427,7 @@ export default function Room3D({ room, state, onAction, frozen = false, apiRef, 
         camera.aspect = w / h;
         camera.updateProjectionMatrix();
         postfx?.setSize(w, h);
+        dust.setViewportHeight(renderer.domElement.height || h * 2);
       };
       resize();
       const ro = new ResizeObserver(resize);

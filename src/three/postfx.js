@@ -15,7 +15,7 @@ export function createPostFX(renderer, scene, camera) {
 
   const renderPass = new RenderPass(scene, camera);
   // آستانهٔ بالا تا فقط نورها/اشیای درخشان هالهٔ بلوم بگیرند
-  const bloom = new UnrealBloomPass(new THREE.Vector2(width, height), 0.58, 0.55, 0.78);
+  const bloom = new UnrealBloomPass(new THREE.Vector2(width, height), 0.38, 0.42, 0.85);
   const output = new OutputPass();
 
   composer.addPass(renderPass);
