@@ -374,14 +374,14 @@
 
 .r3d-joystick {
   position: absolute;
-  left: 18px;
-  bottom: 54px;
+  left: 16px;
+  bottom: 52px;
   z-index: 8;
-  width: 124px;
-  height: 124px;
+  width: 136px;
+  height: 136px;
   border-radius: 50%;
-  background: rgba(8, 10, 16, 0.4);
-  border: 2px solid rgba(245, 185, 66, 0.35);
+  background: rgba(8, 10, 16, 0.46);
+  border: 2px solid rgba(245, 185, 66, 0.42);
   backdrop-filter: blur(4px);
   touch-action: none;
 }
@@ -505,10 +505,10 @@
   }
 
   .r3d-joystick {
-    left: 12px;
-    bottom: 46px;
-    width: 108px;
-    height: 108px;
+    left: 10px;
+    bottom: 44px;
+    width: 118px;
+    height: 118px;
   }
 
   .r3d-prompt-bottom {

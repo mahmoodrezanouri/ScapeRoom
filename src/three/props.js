@@ -171,10 +171,10 @@ export function makeChandelier() {
   g.userData.light = light;
   g.userData.flames = g.children.filter((c) => c.material && c.material.type === 'MeshBasicMaterial');
   // پرتو حجمی و هالهٔ نور شمع‌ها
-  const beam = makeLightBeam({ color: 0xffc27a, topRadius: 0.14, bottomRadius: 1.85, height: 2.7, opacity: 0.075, segments: 20 });
+  const beam = makeLightBeam({ color: 0xffc27a, topRadius: 0.14, bottomRadius: 1.85, height: 2.7, opacity: 0.042, segments: 20 });
   beam.position.y = 0.15 - 1.35;
   g.add(beam);
-  const halo = makeGlowSprite(0xffc27a, 0.32, 1.15);
+  const halo = makeGlowSprite(0xffc27a, 0.2, 0.92);
   halo.position.y = 0.18;
   g.add(halo);
   g.userData.beam = beam;
@@ -201,7 +201,7 @@ export function makeSconce() {
   const light = new THREE.PointLight(0xffb46b, 7, 5, 2);
   light.position.set(0.2, 0.2, 0.12);
   g.add(light);
-  const halo = makeGlowSprite(0xffc070, 0.5, 0.55);
+  const halo = makeGlowSprite(0xffc070, 0.32, 0.42);
   halo.position.set(0.17, 0.17, 0.06);
   g.add(halo);
   g.userData.light = light;
@@ -227,10 +227,10 @@ export function makeTorch() {
   light.position.y = 0.5;
   g.add(light);
   // هالهٔ شعله + پرتو حجمی رو به بالا + جرقه‌های ریز
-  const halo = makeGlowSprite(0xffa24a, 0.55, 0.95);
+  const halo = makeGlowSprite(0xffa24a, 0.34, 0.68);
   halo.position.y = 0.48;
   g.add(halo);
-  const beam = makeLightBeam({ color: 0xff9a4a, topRadius: 0.52, bottomRadius: 0.07, height: 0.95, opacity: 0.12, segments: 12 });
+  const beam = makeLightBeam({ color: 0xff9a4a, topRadius: 0.52, bottomRadius: 0.07, height: 0.95, opacity: 0.07, segments: 12 });
   beam.position.y = 0.95;
   g.add(beam);
   g.userData.light = light;

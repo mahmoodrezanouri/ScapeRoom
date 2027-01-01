@@ -141,7 +141,7 @@ export function makeDustField({ bounds, size, height = 3.6, color = 0xffe2b8, co
     uniforms: {
       uMap: { value: glowTexture() },
       uColor: { value: tint },
-      uOpacity: { value: 0.46 },
+      uOpacity: { value: 0.34 },
       uScale: { value: 620 },
     },
     vertexShader: `
@@ -186,7 +186,7 @@ export function makeDustField({ bounds, size, height = 3.6, color = 0xffe2b8, co
       pos[i * 3 + 2] = base[i * 3 + 2] + Math.cos(t * 0.13 + p * 0.8) * 0.22;
     }
     attr.needsUpdate = true;
-    mat.uniforms.uOpacity.value = 0.44 + Math.sin(t * 0.6) * 0.06;
+    mat.uniforms.uOpacity.value = 0.32 + Math.sin(t * 0.6) * 0.05;
   };
 
   /** هم‌خوانی اندازهٔ ذرات با ارتفاع فریم‌بافر (بعد از تغییر اندازه پنجره) */

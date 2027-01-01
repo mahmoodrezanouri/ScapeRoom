@@ -112,7 +112,7 @@ export default function Room3D({ room, state, onAction, frozen = false, apiRef, 
       renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
       renderer.setSize(mount.clientWidth || 800, mount.clientHeight || 500);
       renderer.toneMapping = THREE.ACESFilmicToneMapping;
-      renderer.toneMappingExposure = 1.0;
+      renderer.toneMappingExposure = 0.95;
       mount.appendChild(renderer.domElement);
       renderer.domElement.className = 'r3d-canvas';
 
@@ -151,6 +151,7 @@ export default function Room3D({ room, state, onAction, frozen = false, apiRef, 
             compose: postfx ? 'bloom' : 'direct',
             dust: quality.lowEnd ? 40 : 90,
             quality: quality.software ? 'software' : quality.rendererName || 'hardware',
+            fov: Math.round(camera.fov * 10) / 10,
             models: window.__ehAssets?.models || null,
           }),
         };
@@ -176,8 +177,8 @@ export default function Room3D({ room, state, onAction, frozen = false, apiRef, 
 
       // حال‌وهوای نورپردازی: نور محیطی و چراغ‌ها به‌طور یکنواخت کم می‌شوند تا
       // گوشه‌های اتاق تاریک بمانند و فقط منابع نور محلی (مشعل، شمع، لوستر) بدرخشند.
-      const ENV_LIGHT_SCALE = 0.4;
-      const LAMP_LIGHT_SCALE = 0.52;
+      const ENV_LIGHT_SCALE = 0.32;
+      const LAMP_LIGHT_SCALE = 0.34;
       const ambient = new THREE.AmbientLight(
         builder.ambient?.color ?? 0x888888,
         (builder.ambient?.intensity ?? 0.3) * ENV_LIGHT_SCALE
@@ -214,6 +215,11 @@ export default function Room3D({ room, state, onAction, frozen = false, apiRef, 
       const moveInput = { x: 0, y: 0 };
       let joyActive = false;
       const look = { dx: 0, dy: 0 };
+      const lookSmooth = { x: 0, y: 0 };
+      const vel = { x: 0, z: 0 };
+      const BASE_FOV = 72;
+      let targetFov = BASE_FOV;
+      let currentFov = BASE_FOV;
       let lockedNow = false;
       let shakePower = 0;
       let bobT = 0;
@@ -334,7 +340,11 @@ export default function Room3D({ room, state, onAction, frozen = false, apiRef, 
         if (hovered) {
           act(hovered);
         } else {
-          renderer.domElement.requestPointerLock?.();
+          try {
+            Promise.resolve(renderer.domElement.requestPointerLock?.()).catch(() => {});
+          } catch {
+            // pointer lock در دسترس نیست
+          }
         }
       };
       const onPointerLockChange = () => {
@@ -362,6 +372,12 @@ export default function Room3D({ room, state, onAction, frozen = false, apiRef, 
 
       /* ── لمس ── */
       const touches = new Map();
+      const pinch = { active: false, startDist: 1, startFov: BASE_FOV };
+      const pinchDistance = () => {
+        const pts = [...touches.values()];
+        if (pts.length < 2) return 1;
+        return Math.max(20, Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y));
+      };
       const onCanvasTouchStart = (e) => {
         if (frozenRef.current) return;
         e.preventDefault();
@@ -369,30 +385,49 @@ export default function Room3D({ room, state, onAction, frozen = false, apiRef, 
         for (const t of e.changedTouches) {
           touches.set(t.identifier, { x: t.clientX, y: t.clientY, sx: t.clientX, sy: t.clientY, t: performance.now(), moved: false });
         }
+        if (touches.size >= 2 && !pinch.active) {
+          pinch.active = true;
+          pinch.startDist = pinchDistance();
+          pinch.startFov = targetFov;
+          // در حالت زوم دو انگشتی، لمس‌ها به‌عنوان کشیدن نگاه یا تعامل حساب نشوند
+          for (const rec of touches.values()) rec.moved = true;
+        }
       };
       const onCanvasTouchMove = (e) => {
         if (frozenRef.current) return;
         e.preventDefault();
+        if (touches.size >= 2 && pinch.active) {
+          for (const t of e.changedTouches) {
+            const rec = touches.get(t.identifier);
+            if (!rec) continue;
+            rec.x = t.clientX;
+            rec.y = t.clientY;
+          }
+          const ratio = pinch.startDist / pinchDistance();
+          targetFov = Math.max(42, Math.min(88, pinch.startFov * ratio));
+          return;
+        }
         for (const t of e.changedTouches) {
           const rec = touches.get(t.identifier);
           if (!rec) continue;
           const dx = t.clientX - rec.x;
           const dy = t.clientY - rec.y;
           if (Math.abs(t.clientX - rec.sx) + Math.abs(t.clientY - rec.sy) > 10) rec.moved = true;
-          look.dx += dx * 1.9;
-          look.dy += dy * 1.9;
+          look.dx += dx * 1.75;
+          look.dy += dy * 1.75;
           rec.x = t.clientX;
           rec.y = t.clientY;
         }
       };
       const onCanvasTouchEnd = (e) => {
         e.preventDefault();
+        if (pinch.active) pinch.active = touches.size - e.changedTouches.length >= 2;
         for (const t of e.changedTouches) {
           const rec = touches.get(t.identifier);
           if (!rec) continue;
           touches.delete(t.identifier);
           const quick = performance.now() - rec.t < 350;
-          if (!rec.moved && quick && !frozenRef.current) {
+          if (!rec.moved && quick && !frozenRef.current && !pinch.active) {
             const rect = renderer.domElement.getBoundingClientRect();
             const ndc = new THREE.Vector2(
               ((t.clientX - rect.left) / rect.width) * 2 - 1,
@@ -402,14 +437,26 @@ export default function Room3D({ room, state, onAction, frozen = false, apiRef, 
             if (hs) act(hs);
           }
         }
+        if (touches.size < 2) pinch.active = false;
+      };
+      // چرخ ماوس هم برای زوم (تغییر میدان دید)
+      const onWheel = (e) => {
+        if (frozenRef.current) return;
+        e.preventDefault();
+        const step = e.deltaY > 0 ? 3.5 : -3.5;
+        targetFov = Math.max(42, Math.min(88, targetFov + step));
       };
       cnv.addEventListener('touchstart', onCanvasTouchStart, { passive: false });
       cnv.addEventListener('touchmove', onCanvasTouchMove, { passive: false });
       cnv.addEventListener('touchend', onCanvasTouchEnd);
+      cnv.addEventListener('touchcancel', onCanvasTouchEnd);
+      cnv.addEventListener('wheel', onWheel, { passive: false });
       cleanups.push(() => {
         cnv.removeEventListener('touchstart', onCanvasTouchStart);
         cnv.removeEventListener('touchmove', onCanvasTouchMove);
         cnv.removeEventListener('touchend', onCanvasTouchEnd);
+        cnv.removeEventListener('touchcancel', onCanvasTouchEnd);
+        cnv.removeEventListener('wheel', onWheel);
       });
 
       /* ── برخورد ── */
@@ -458,6 +505,9 @@ export default function Room3D({ room, state, onAction, frozen = false, apiRef, 
       let prevT = performance.now();
       let hoverCheckT = 0;
       let stepDist = 0;
+      let stepSide = 1;
+      let wasMoving = false;
+      let idleT = 99;
       const loop = () => {
         if (disposed) return;
         raf = requestAnimationFrame(loop);
@@ -467,17 +517,32 @@ export default function Room3D({ room, state, onAction, frozen = false, apiRef, 
         const t = now / 1000;
         frameCount += 1;
 
-        // نگاه
-        const sens = 0.0026;
+        // نگاه با کمی نرمی (کشیدن ماوس/انگشت روان‌تر می‌شود)
+        const sens = 0.0031;
         if (look.dx || look.dy) {
-          player.yaw -= look.dx * sens;
-          player.pitch -= look.dy * sens;
-          player.pitch = Math.max(-1.25, Math.min(1.25, player.pitch));
+          lookSmooth.x += look.dx * sens;
+          lookSmooth.y += look.dy * sens;
           look.dx = 0;
           look.dy = 0;
         }
+        if (Math.abs(lookSmooth.x) > 1e-5 || Math.abs(lookSmooth.y) > 1e-5) {
+          const k = 1 - Math.exp(-24 * dt);
+          player.yaw -= lookSmooth.x * k;
+          player.pitch -= lookSmooth.y * k;
+          player.pitch = Math.max(-1.25, Math.min(1.25, player.pitch));
+          lookSmooth.x *= 1 - k;
+          lookSmooth.y *= 1 - k;
+        }
 
-        // حرکت
+        // زوم (فاصلهٔ دو انگشت یا چرخ ماوس) با نرمی روی میدان دید دوربین
+        if (Math.abs(targetFov - currentFov) > 0.01) {
+          currentFov += (targetFov - currentFov) * (1 - Math.exp(-11 * dt));
+          camera.fov = currentFov;
+          camera.updateProjectionMatrix();
+        }
+
+        // حرکت با شتاب و اینرسی نرم
+        let moving = false;
         if (!frozenRef.current) {
           let ix = moveInput.x;
           let iz = moveInput.y;
@@ -486,30 +551,57 @@ export default function Room3D({ room, state, onAction, frozen = false, apiRef, 
           if (keys.has('KeyA') || keys.has('ArrowLeft')) ix -= 1;
           if (keys.has('KeyD') || keys.has('ArrowRight')) ix += 1;
           const mag = Math.hypot(ix, iz);
+          let tvx = 0;
+          let tvz = 0;
+          let n = 0;
           if (mag > 0.08) {
-            const n = Math.min(1, mag);
+            n = Math.min(1, mag);
             const fx = -Math.sin(player.yaw);
             const fz = -Math.cos(player.yaw);
             const rx = Math.cos(player.yaw);
             const rz = -Math.sin(player.yaw);
-            const dx = (fx * -iz + rx * ix);
-            const dz = (fz * -iz + rz * ix);
+            const dx = fx * -iz + rx * ix;
+            const dz = fz * -iz + rz * ix;
             const dn = Math.hypot(dx, dz) || 1;
-            const sp = SPEED * n * dt;
-            const res = collide(player.x + (dx / dn) * sp, player.z + (dz / dn) * sp);
+            tvx = (dx / dn) * SPEED * n;
+            tvz = (dz / dn) * SPEED * n;
+          }
+          const accel = 1 - Math.exp(-(mag > 0.08 ? 13 : 16) * dt);
+          vel.x += (tvx - vel.x) * accel;
+          vel.z += (tvz - vel.z) * accel;
+          if (Math.hypot(vel.x, vel.z) > 0.02) {
+            const res = collide(player.x + vel.x * dt, player.z + vel.z * dt);
+            const movedDist = Math.hypot(res.x - player.x, res.z - player.z);
             player.x = res.x;
             player.z = res.z;
-            bobT += dt * n * 9;
-            stepDist += sp;
-            if (stepDist > 1.5) {
-              stepDist -= 1.5;
-              footstep(room, { speed: n, vol: 0.9 });
+            if (movedDist > 0.0005) {
+              moving = true;
+              bobT += dt * n * 9;
+              stepDist += movedDist;
+              if (stepDist > 1.2) {
+                stepDist -= 1.2;
+                stepSide = -stepSide;
+                footstep(room, { speed: Math.max(0.45, n), vol: 1, side: stepSide });
+              }
+              if (!moved) setMoved(true);
             }
-            if (!moved) setMoved(true);
           } else {
-            bobT *= 0.9;
-            stepDist = 0;
+            vel.x = 0;
+            vel.z = 0;
           }
+        } else {
+          vel.x = 0;
+          vel.z = 0;
+        }
+        if (moving) {
+          if (!wasMoving && idleT > 0.25) playSfx('cloth', { vol: 0.9 });
+          wasMoving = true;
+          idleT = 0;
+        } else {
+          wasMoving = false;
+          idleT += dt;
+          bobT *= Math.pow(0.02, dt);
+          stepDist = 0;
         }
 
         // دوربین + لرزش
@@ -666,7 +758,9 @@ export default function Room3D({ room, state, onAction, frozen = false, apiRef, 
       {isTouch && hoverLabel && <div className="r3d-prompt r3d-prompt-bottom">{hoverLabel} — لمس کن</div>}
       {hintVisible && ready && (
         <div className="r3d-hint-toast">
-          {isTouch ? '🕹️ حرکت: اهرم پایین — نگاه: کشیدن انگشت — تعامل: لمس اشیا' : 'حرکت: WASD — نگاه: کشیدن ماوس یا قفل‌کردن با کلیک — تعامل: کلیک یا E'}
+          {isTouch
+            ? '🕹️ حرکت: اهرم پایین — نگاه: کشیدن انگشت — زوم: دو انگشت — تعامل: لمس اشیا'
+            : 'حرکت: WASD — نگاه: کشیدن ماوس/قفل با کلیک — زوم: چرخ ماوس — تعامل: کلیک یا E'}
         </div>
       )}
       {children}
@@ -691,7 +785,16 @@ function Joystick({ onChange }) {
       const x = dx * k;
       const y = dy * k;
       if (knobRef.current) knobRef.current.style.transform = `translate(${x}px, ${y}px)`;
-      onChange?.((x / R), (y / R));
+      const nx = x / R;
+      const ny = y / R;
+      const mag = Math.hypot(nx, ny);
+      // منحنی ملایم برای دقت بیشتر نزدیک مرکز و کنترل نرم‌تر
+      if (mag < 0.06) {
+        onChange?.(0, 0);
+        return;
+      }
+      const curved = Math.pow(Math.min(1, mag), 1.35);
+      onChange?.((nx / mag) * curved, (ny / mag) * curved);
     };
 
     const start = (e) => {

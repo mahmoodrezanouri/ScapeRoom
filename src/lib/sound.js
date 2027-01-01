@@ -527,15 +527,25 @@ const SFX = {
     const surface = SURFACE[opts.room] || 'stone';
     const vol = Math.max(0.2, Math.min(1, opts.speed ?? 1)) * (opts.vol ?? 1);
     const pitch = 0.9 + Math.random() * 0.2;
+    const side = opts.side || (Math.random() < 0.5 ? -1 : 1);
+    const pan = side * 0.22;
     if (surface === 'wood') {
-      noiseBurst(out, t, { dur: 0.08, vol: 0.055 * vol, type: 'bandpass', freq: 330 * pitch, q: 1.1 });
-      noiseBurst(out, t + 0.03, { dur: 0.05, vol: 0.025 * vol, type: 'bandpass', freq: 520 * pitch, q: 1.4 });
-      tone(out, t, { type: 'sine', freq: 118 * pitch, endFreq: 66, dur: 0.085, vol: 0.06 * vol });
+      noiseBurst(out, t, { dur: 0.085, vol: 0.115 * vol, type: 'bandpass', freq: 310 * pitch, q: 1.1, pan });
+      noiseBurst(out, t + 0.028, { dur: 0.055, vol: 0.05 * vol, type: 'bandpass', freq: 520 * pitch, q: 1.3, pan });
+      tone(out, t, { type: 'sine', freq: 106 * pitch, endFreq: 58, dur: 0.1, vol: 0.11 * vol, pan });
+      noiseBurst(out, t + 0.05, { dur: 0.04, vol: 0.022 * vol, type: 'highpass', freq: 2400, q: 0.6, pan });
     } else {
-      noiseBurst(out, t, { dur: 0.065, vol: 0.045 * vol, type: 'bandpass', freq: 900 * pitch, q: 0.8 });
-      noiseBurst(out, t + 0.026, { dur: 0.045, vol: 0.022 * vol, type: 'highpass', freq: 1600 * pitch, q: 0.6 });
-      tone(out, t, { type: 'sine', freq: 96 * pitch, endFreq: 52, dur: 0.07, vol: 0.055 * vol });
+      noiseBurst(out, t, { dur: 0.07, vol: 0.095 * vol, type: 'bandpass', freq: 850 * pitch, q: 0.8, pan });
+      noiseBurst(out, t + 0.026, { dur: 0.045, vol: 0.048 * vol, type: 'highpass', freq: 1600 * pitch, q: 0.6, pan });
+      tone(out, t, { type: 'sine', freq: 92 * pitch, endFreq: 48, dur: 0.085, vol: 0.1 * vol, pan });
+      noiseBurst(out, t + 0.05, { dur: 0.05, vol: 0.026 * vol, type: 'bandpass', freq: 1900 * pitch, q: 1.2, pan });
     }
+  },
+
+  cloth(out, t, opts = {}) {
+    const vol = opts.vol ?? 1;
+    noiseBurst(out, t, { dur: 0.18, vol: 0.05 * vol, type: 'bandpass', freq: 520, q: 0.65, attack: 0.05 });
+    noiseBurst(out, t + 0.04, { dur: 0.12, vol: 0.026 * vol, type: 'bandpass', freq: 1250, q: 0.8, attack: 0.035 });
   },
 
   click(out, t) {
@@ -735,7 +745,7 @@ export function playSfx(name, opts = {}) {
 /** صدای قدم‌های بازیکن (غیرمکانی، از مرکز شنیده می‌شود) */
 export function footstep(room, opts = {}) {
   const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
-  if (now - lastFootstepT < 180) return;
+  if (now - lastFootstepT < 150) return;
   lastFootstepT = now;
   playSfx('step', { room: Number(room) || 0, ...opts });
 }

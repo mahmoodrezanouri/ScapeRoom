@@ -142,7 +142,7 @@ export function buildRoom14() {
   lights.push(portalLight);
 
   // پرتو حجمی بنفش که از دروازه به داخل اتاق می‌تابد
-  const gateBeam = makeLightBeam({ color: 0x9b7bff, topRadius: 2.3, bottomRadius: 1.3, height: 3.6, opacity: 0.045, segments: 22 });
+  const gateBeam = makeLightBeam({ color: 0x9b7bff, topRadius: 2.3, bottomRadius: 1.3, height: 3.6, opacity: 0.032, segments: 22 });
   gateBeam.rotation.x = Math.PI / 2;
   gateBeam.position.set(0, 2.55, zBack + 0.42 + 1.8);
   group.add(gateBeam);
