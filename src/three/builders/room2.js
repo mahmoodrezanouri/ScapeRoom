@@ -119,7 +119,7 @@ export function buildRoom2() {
   const chandelier = makeChandelier();
   chandelier.position.set(0, ROOM.h - 0.82, 0.5);
   chandelier.scale.setScalar(1.12);
-  chandelier.userData.light.distance = 18;
+  chandelier.userData.light.distance = 13;
   group.add(chandelier);
   const chandLight = chandelier.userData.light;
   // زنجیر لوستر
@@ -348,8 +348,8 @@ export function buildRoom2() {
     colliders,
     spawn: { pos: [0, 2.4], yaw: 0 },
     bounds: shell.bounds,
-    ambient: { intensity: 0.5, color: 0xffe0b8 },
-    hemi: { sky: 0xffe4bc, ground: 0x3a2414, intensity: 0.55 },
+    ambient: { intensity: 0.4, color: 0xffe0b8 },
+    hemi: { sky: 0xffe4bc, ground: 0x3a2414, intensity: 0.45 },
     fog: new THREE.FogExp2(0x140f0a, 0.012),
     update(state, dt, t) {
       const sw = state?.switches || {};
@@ -361,7 +361,7 @@ export function buildRoom2() {
           levers[id].led.material.color.set(on ? 0xfff6c0 : 0x22262e);
         }
       }
-      chandLight.intensity = 64 + Math.sin(t * 8.1) * 2.4 + Math.sin(t * 2.7) * 1.6;
+      chandLight.intensity = 36 + Math.sin(t * 8.1) * 1.4 + Math.sin(t * 2.7) * 1.0;
       bankerLight.intensity = 13 + Math.sin(t * 6.2) * 1.1;
       panelLight.intensity = 5.5 + Math.sin(t * 3.1) * 0.4;
       sconceL.userData.light.intensity = 9 + Math.sin(t * 7.3) * 0.5;

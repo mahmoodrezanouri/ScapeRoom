@@ -22,16 +22,16 @@ function applyEnvironment(renderer, scene, disposers) {
       mats.push(mat);
     };
     // نور گرم بالا (لوستر/شمع)، نور سرد پنجره، بازتاب گرم کف و هالهٔ بنفش
-    panel([1.0, 0.78, 0.5], 2.4, 10, 6, [0, 9, 0], [Math.PI / 2, 0, 0]);
-    panel([0.5, 0.68, 1.0], 1.35, 7, 7, [-10, 2, 0], [0, Math.PI / 2, 0]);
-    panel([1.0, 0.65, 0.4], 0.85, 6, 5, [10, 1.5, 2], [0, -Math.PI / 2, 0]);
-    panel([0.55, 0.4, 0.85], 0.55, 8, 6, [0, 3, -10], [0, 0, 0]);
-    panel([0.45, 0.6, 0.95], 0.9, 6, 5, [0, 3, 10], [0, Math.PI, 0]);
-    panel([0.36, 0.26, 0.17], 0.6, 10, 10, [0, -8, 0], [-Math.PI / 2, 0, 0]);
+    panel([1.0, 0.78, 0.5], 1.5, 10, 6, [0, 9, 0], [Math.PI / 2, 0, 0]);
+    panel([0.5, 0.68, 1.0], 0.85, 7, 7, [-10, 2, 0], [0, Math.PI / 2, 0]);
+    panel([1.0, 0.65, 0.4], 0.55, 6, 5, [10, 1.5, 2], [0, -Math.PI / 2, 0]);
+    panel([0.55, 0.4, 0.85], 0.4, 8, 6, [0, 3, -10], [0, 0, 0]);
+    panel([0.45, 0.6, 0.95], 0.6, 6, 5, [0, 3, 10], [0, Math.PI, 0]);
+    panel([0.36, 0.26, 0.17], 0.45, 10, 10, [0, -8, 0], [-Math.PI / 2, 0, 0]);
 
     const rt = pmrem.fromScene(envScene, 0.06);
     scene.environment = rt.texture;
-    scene.environmentIntensity = 0.22;
+    scene.environmentIntensity = 0.13;
     disposers.push(() => {
       scene.environment = null;
       rt.dispose();
@@ -194,8 +194,8 @@ function enrichMaterials(root, ctx) {
           mat.needsUpdate = true;
         }
       }
-      if (mat.metalness > 0.5) mat.envMapIntensity = 1.9;
-      else mat.envMapIntensity = 0.62;
+      if (mat.metalness > 0.5) mat.envMapIntensity = 1.4;
+      else mat.envMapIntensity = 0.4;
     } catch {
       // اگر ساخت نقشه ممکن نبود، متریال ساده باقی می‌ماند
     }
@@ -219,6 +219,8 @@ function setupShadows(scene, builder, quality) {
 
   const configureSpot = (l) => {
     l.castShadow = true;
+    // لبهٔ نرم‌تر برای نورهای اسپات تا دایرهٔ نور خشن روی دیوار نیفتد
+    l.penumbra = Math.max(l.penumbra, 0.82);
     l.shadow.mapSize.set(spotSize, spotSize);
     l.shadow.camera.near = 0.4;
     l.shadow.camera.far = Math.max(6, Math.min(26, (l.distance || 12) + 2));

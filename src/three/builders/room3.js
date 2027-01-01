@@ -45,7 +45,7 @@ export function buildRoom3() {
   group.add(win);
 
   const moonTarget = new THREE.Vector3(0.9, 0.15, 0.9);
-  const moon = new THREE.SpotLight(0xa8c4ff, 55, 17, 0.62, 0.65, 2);
+  const moon = new THREE.SpotLight(0x9db6e2, 24, 13, 0.68, 0.85, 2);
   moon.position.set(-ROOM.w / 2 + 0.35, 2.35, -0.4);
   moon.target.position.copy(moonTarget);
   group.add(moon);
@@ -72,7 +72,7 @@ export function buildRoom3() {
     new THREE.MeshBasicMaterial({
       map: beamTex,
       transparent: true,
-      opacity: 0.14,
+      opacity: 0.08,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
       side: THREE.DoubleSide,
@@ -87,7 +87,7 @@ export function buildRoom3() {
     256,
     (ctx, w, h) => {
       const g = ctx.createRadialGradient(w / 2, h / 2, 8, w / 2, h / 2, w / 2);
-      g.addColorStop(0, 'rgba(160,190,255,0.38)');
+      g.addColorStop(0, 'rgba(160,190,255,0.24)');
       g.addColorStop(1, 'rgba(160,190,255,0)');
       ctx.fillStyle = g;
       ctx.fillRect(0, 0, w, h);
@@ -277,8 +277,8 @@ export function buildRoom3() {
     colliders,
     spawn: { pos: [0, 2.1], yaw: 0 },
     bounds: shell.bounds,
-    ambient: { intensity: 0.4, color: 0x93a4c8 },
-    hemi: { sky: 0x9fb6e4, ground: 0x4a3626, intensity: 0.55 },
+    ambient: { intensity: 0.3, color: 0x93a4c8 },
+    hemi: { sky: 0x9fb6e4, ground: 0x4a3626, intensity: 0.4 },
     fog: new THREE.FogExp2(0x0d1422, 0.014),
     update(state, dt, t) {
       const lights = state?.lights || [];
@@ -298,8 +298,8 @@ export function buildRoom3() {
           lampHalos[i].material.opacity = 0.66 + Math.sin(t * 6 + i) * 0.08;
         }
       }
-      beam.material.opacity = 0.13 + Math.sin(t * 0.7) * 0.025;
-      moon.intensity = 55 + Math.sin(t * 0.9) * 3;
+      beam.material.opacity = 0.075 + Math.sin(t * 0.7) * 0.015;
+      moon.intensity = 24 + Math.sin(t * 0.9) * 1.4;
       sconceA.userData.light.intensity = 8 + Math.sin(t * 6.9) * 0.5;
       sconceB.userData.light.intensity = 8 + Math.sin(t * 7.4 + 1.4) * 0.5;
     },

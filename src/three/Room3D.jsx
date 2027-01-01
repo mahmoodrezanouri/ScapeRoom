@@ -191,7 +191,7 @@ export default function Room3D({ room, state, onAction, frozen = false, apiRef, 
       // حال‌وهوای نورپردازی: نور محیطی و چراغ‌ها به‌طور یکنواخت کم می‌شوند تا
       // گوشه‌های اتاق تاریک بمانند و فقط منابع نور محلی (مشعل، شمع، لوستر) بدرخشند.
       const ENV_LIGHT_SCALE = 0.32;
-      const LAMP_LIGHT_SCALE = 0.34;
+      const LAMP_LIGHT_SCALE = 0.27;
       const ambient = new THREE.AmbientLight(
         builder.ambient?.color ?? 0x888888,
         (builder.ambient?.intensity ?? 0.3) * ENV_LIGHT_SCALE
