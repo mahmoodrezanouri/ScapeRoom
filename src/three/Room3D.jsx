@@ -112,7 +112,7 @@ export default function Room3D({ room, state, onAction, frozen = false, apiRef, 
       renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
       renderer.setSize(mount.clientWidth || 800, mount.clientHeight || 500);
       renderer.toneMapping = THREE.ACESFilmicToneMapping;
-      renderer.toneMappingExposure = 1.12;
+      renderer.toneMappingExposure = 1.0;
       mount.appendChild(renderer.domElement);
       renderer.domElement.className = 'r3d-canvas';
 
@@ -174,10 +174,30 @@ export default function Room3D({ room, state, onAction, frozen = false, apiRef, 
           });
       }
 
-      const ambient = new THREE.AmbientLight(builder.ambient?.color ?? 0x888888, builder.ambient?.intensity ?? 0.3);
+      // حال‌وهوای نورپردازی: نور محیطی و چراغ‌ها به‌طور یکنواخت کم می‌شوند تا
+      // گوشه‌های اتاق تاریک بمانند و فقط منابع نور محلی (مشعل، شمع، لوستر) بدرخشند.
+      const ENV_LIGHT_SCALE = 0.4;
+      const LAMP_LIGHT_SCALE = 0.52;
+      const ambient = new THREE.AmbientLight(
+        builder.ambient?.color ?? 0x888888,
+        (builder.ambient?.intensity ?? 0.3) * ENV_LIGHT_SCALE
+      );
       scene.add(ambient);
-      const hemi = new THREE.HemisphereLight(builder.hemi?.sky ?? 0x444444, builder.hemi?.ground ?? 0x111111, builder.hemi?.intensity ?? 0.3);
+      const hemi = new THREE.HemisphereLight(
+        builder.hemi?.sky ?? 0x444444,
+        builder.hemi?.ground ?? 0x111111,
+        (builder.hemi?.intensity ?? 0.3) * ENV_LIGHT_SCALE
+      );
       scene.add(hemi);
+
+      // نورهای صحنه (که سازندهٔ اتاق هر فریم شدتشان را عوض می‌کند) با ضریب ثابت کم می‌شوند
+      const lamps = [];
+      scene.traverse((o) => {
+        if (o.isLight && o !== ambient && o !== hemi) {
+          o.userData.__rawIntensity = o.intensity;
+          lamps.push(o);
+        }
+      });
 
       const spawn = builder.spawn || { pos: [0, 0], yaw: 0 };
       const player = {
@@ -514,7 +534,12 @@ export default function Room3D({ room, state, onAction, frozen = false, apiRef, 
           updateHoverFromCenter();
         }
 
+        for (const l of lamps) l.intensity = l.userData.__rawIntensity;
         builder.update?.(stateRef.current, dt, t);
+        for (const l of lamps) {
+          l.userData.__rawIntensity = l.intensity;
+          l.intensity *= LAMP_LIGHT_SCALE;
+        }
         dust.update(dt, t);
 
         // اگر بلوم روی دستگاه ضعیف کند شد، خودکار خاموش می‌شود
