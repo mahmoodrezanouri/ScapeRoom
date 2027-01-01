@@ -1,33 +1,26 @@
-import { useEffect, useRef, useState } from 'react';
-import { createAmbience } from '../lib/ambience.js';
+import { useEffect, useState } from 'react';
+import {
+  enterRoom,
+  leaveRoom,
+  isSoundEnabled,
+  setSoundEnabled,
+  subscribeSound,
+  unlockAudio,
+} from '../lib/sound.js';
 
 export default function SoundButton({ room }) {
-  const [on, setOn] = useState(false);
-  const audioRef = useRef(null);
+  const [on, setOn] = useState(() => isSoundEnabled());
 
-  useEffect(
-    () => () => {
-      audioRef.current?.stop();
-      audioRef.current = null;
-    },
-    []
-  );
+  useEffect(() => subscribeSound(setOn), []);
+
+  useEffect(() => {
+    enterRoom(room);
+    return () => leaveRoom(room);
+  }, [room]);
 
   const toggle = () => {
-    if (on) {
-      audioRef.current?.stop();
-      audioRef.current = null;
-      setOn(false);
-      return;
-    }
-    try {
-      const audio = createAmbience(room);
-      if (!audio) return;
-      audioRef.current = audio;
-      setOn(true);
-    } catch {
-      setOn(false);
-    }
+    unlockAudio();
+    setSoundEnabled(!isSoundEnabled());
   };
 
   return (
@@ -37,7 +30,7 @@ export default function SoundButton({ room }) {
       onClick={toggle}
       aria-pressed={on}
       aria-label={on ? 'خاموش کردن صدای محیط' : 'روشن کردن صدای محیط'}
-      title="صدای محیط اتاق"
+      title="صدای محیط و جلوه‌های تعاملی اتاق"
     >
       <span aria-hidden="true">{on ? '🔊' : '🔇'}</span>
       <span className="sound-eq" aria-hidden="true">

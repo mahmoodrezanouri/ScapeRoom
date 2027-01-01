@@ -236,34 +236,68 @@ export function createGame({ send, getUrls }) {
     return PLAYER_COLORS.find((c) => !used.has(c)) || PLAYER_COLORS[team.members.length % PLAYER_COLORS.length];
   }
 
-  /** حل‌شدن یک اتاق میانی: رویداد موفقیت، رفتن به اتاق بعد و همگام‌سازی. */
+  /**
+   * مکث کوتاه پس از حل اتاق تا انیمیشن‌ها و جلوه‌های صوتی اتاق (باز شدن در،
+   * فعال شدن دروازه و ...) دیده شوند؛ سپس به اتاق بعد می‌رویم.
+   */
+  const SOLVED_HOLD_MS = 1200;
+  const ESCAPE_HOLD_MS = 1700;
+  const advanceTimers = new Map();
+
+  function cancelAdvance(team) {
+    const timer = advanceTimers.get(team.id);
+    if (timer) {
+      clearTimeout(timer);
+      advanceTimers.delete(team.id);
+    }
+  }
+
+  /** حل‌شدن یک اتاق میانی: رویداد موفقیت فوری، نمایش وضعیت حل‌شده و سپس اتاق بعد. */
   function solvedRoom(team, roomNumber, eventKind, text) {
-    team.room = roomNumber + 1;
     pushEvent(team, eventKind, 'good', text);
     sendTeam(team);
     broadcastLobby();
+    cancelAdvance(team);
+    const timer = setTimeout(() => {
+      advanceTimers.delete(team.id);
+      if (!teams.has(team.id) || team.room !== roomNumber || team.status !== 'playing') return;
+      team.room = roomNumber + 1;
+      sendTeam(team);
+      broadcastLobby();
+    }, SOLVED_HOLD_MS);
+    if (typeof timer.unref === 'function') timer.unref();
+    advanceTimers.set(team.id, timer);
   }
 
-  /** فرار نهایی از اتاق آخر. */
+  /** فرار نهایی از اتاق آخر: ابتدا فعال شدن دروازه نمایش داده می‌شود، سپس نتیجه ثبت می‌شود. */
   function finishEscape(team, eventKind, text) {
-    const now = Date.now();
-    team.status = 'escaped';
-    team.escapeAt = now;
-    team.elapsedMs = Math.max(0, now - team.startAt);
-    results.push({
-      teamId: team.id,
-      name: team.name,
-      elapsedMs: team.elapsedMs,
-      escapedAt: now,
-      membersCount: team.members.length,
-    });
-    if (results.length > RESULT_LIMIT) {
-      results.sort((a, b) => a.escapedAt - b.escapedAt);
-      results = results.slice(results.length - RESULT_LIMIT);
-    }
     pushEvent(team, eventKind, 'gold', text);
     sendTeam(team);
     broadcastLobby();
+    cancelAdvance(team);
+    const timer = setTimeout(() => {
+      advanceTimers.delete(team.id);
+      if (!teams.has(team.id) || team.room !== 14 || team.status !== 'playing') return;
+      const now = Date.now();
+      team.status = 'escaped';
+      team.escapeAt = now;
+      team.elapsedMs = Math.max(0, now - team.startAt);
+      results.push({
+        teamId: team.id,
+        name: team.name,
+        elapsedMs: team.elapsedMs,
+        escapedAt: now,
+        membersCount: team.members.length,
+      });
+      if (results.length > RESULT_LIMIT) {
+        results.sort((a, b) => a.escapedAt - b.escapedAt);
+        results = results.slice(results.length - RESULT_LIMIT);
+      }
+      sendTeam(team);
+      broadcastLobby();
+    }, ESCAPE_HOLD_MS);
+    if (typeof timer.unref === 'function') timer.unref();
+    advanceTimers.set(team.id, timer);
   }
 
   // ── هندلرها: تیم ──────────────────────────────────────────────────────
@@ -363,6 +397,7 @@ export function createGame({ send, getUrls }) {
     }
 
     if (team.members.length === 0) {
+      cancelAdvance(team);
       teams.delete(team.id);
     } else {
       if (team.leaderId === clientId) {
@@ -395,6 +430,7 @@ export function createGame({ send, getUrls }) {
       return sendError(clientId, 'بازی همین حالا شروع شده است.');
     }
 
+    cancelAdvance(team);
     team.status = 'playing';
     team.room = 1;
     team.run = createRun();
@@ -417,6 +453,7 @@ export function createGame({ send, getUrls }) {
     if (!requireLeader(clientId, team, 'بازی را دوباره شروع کند')) return;
     if (team.status !== 'escaped') return sendError(clientId, 'هنوز بازی تمام نشده است.');
 
+    cancelAdvance(team);
     team.status = 'waiting';
     team.room = 0;
     team.run = createRun();
@@ -493,10 +530,7 @@ export function createGame({ send, getUrls }) {
     team.run.room1.attempts += 1;
     if (code === ROOM1_CODE) {
       team.run.room1.solved = true;
-      team.room = 2;
-      pushEvent(team, 'r1-solved', 'good', 'قفل در باز شد و وارد کتابخانه شدید! 📚');
-      sendTeam(team);
-      broadcastLobby();
+      solvedRoom(team, 1, 'r1-solved', 'قفل در باز شد و وارد کتابخانه شدید! 📚');
     } else {
       pushEvent(team, 'r1-wrong', 'bad', `کد «${toFa(code)}» درست نبود! دوباره فکر کنید.`);
       sendTeam(team);
@@ -525,10 +559,7 @@ export function createGame({ send, getUrls }) {
     team.run.room2.attempts += 1;
     if (isRoom2Correct(team.run.room2.switches)) {
       team.run.room2.solved = true;
-      team.room = 3;
-      pushEvent(team, 'r2-solved', 'good', 'کلیدها درست بودند! قفسه کنار رفت و وارد اتاق نور شدید. 💡');
-      sendTeam(team);
-      broadcastLobby();
+      solvedRoom(team, 2, 'r2-solved', 'کلیدها درست بودند! قفسه کنار رفت و وارد اتاق نور شدید. 💡');
     } else {
       pushEvent(team, 'r2-wrong', 'bad', 'ترکیب کلیدها درست نبود؛ قفسه تکان نخورد.');
       sendTeam(team);
@@ -549,10 +580,7 @@ export function createGame({ send, getUrls }) {
 
     if (team.run.room3.lights.every((lit) => !lit)) {
       team.run.room3.solved = true;
-      team.room = 4;
-      pushEvent(team, 'r3-solved', 'good', 'همهٔ چراغ‌ها خاموش شد! درِ اتاق خروج باز شد. 🗝️');
-      sendTeam(team);
-      broadcastLobby();
+      solvedRoom(team, 3, 'r3-solved', 'همهٔ چراغ‌ها خاموش شد! درِ اتاق خروج باز شد. 🗝️');
     } else {
       sendTeam(team);
     }

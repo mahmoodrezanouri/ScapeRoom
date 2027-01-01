@@ -11,6 +11,7 @@ import {
 import { plasterTexture, stoneTexture, panelWoodTexture } from '../textures.js';
 import { ROOM9_JARS, ROOM9_CLUES } from '../../../shared/content.js';
 import { makeSign, makePendant, textPlane, halo } from './kit.js';
+import { playSfx } from '../../lib/sound.js';
 
 const ROOM = { w: 8.6, d: 7, h: 3.7 };
 
@@ -295,7 +296,12 @@ export function buildRoom9() {
         const count = solved ? 3 : Number(counts[jar.id]) || 0;
         const entry = jars[jar.id];
         if (lastJar[jar.id] !== count) {
+          const had = lastJar[jar.id] !== undefined;
+          const prev = lastJar[jar.id];
           lastJar[jar.id] = count;
+          if (had && count !== prev) {
+            playSfx('pour', { pos: [-2.4 + i * 1.2, 1.3, -1.9] });
+          }
           entry.fill.scale.y = jarFillScale[count] || 0.02;
           entry.fill.visible = count > 0;
           entry.pips.forEach((pip, p) => {

@@ -11,6 +11,7 @@ import {
 import { stoneTexture, panelWoodTexture } from '../textures.js';
 import { ROOM11_GEARS, ROOM11_CLUES } from '../../../shared/content.js';
 import { makeClueBoard, textPlane, halo } from './kit.js';
+import { playSfx } from '../../lib/sound.js';
 
 const ROOM = { w: 9, d: 8, h: 4.7 };
 const GEAR_START = [true, false, true, false];
@@ -209,6 +210,7 @@ export function buildRoom11() {
   group.add(floorShadow);
 
   const lastGear = [];
+  let allOnPrev = false;
 
   return {
     group,
@@ -222,13 +224,20 @@ export function buildRoom11() {
     update(state, dt, t) {
       const arr = state?.gears || GEAR_START;
       const allOn = arr.every(Boolean);
+      if (allOn && !allOnPrev) {
+        playSfx('gate', { pos: [0, 2.4, -ROOM.d / 2 + 0.7], life: 4 });
+        setTimeout(() => playSfx('chime', { pos: [0, 1.6, -ROOM.d / 2 + 1] }), 1100);
+      }
+      allOnPrev = allOn;
       gears.forEach((gear, i) => {
         const on = Boolean(arr[i]);
         if (lastGear[i] !== on) {
+          const had = lastGear[i] !== undefined;
           lastGear[i] = on;
           gear.mat.color.set(on ? 0xc89a44 : 0x4a4a52);
           gear.mat.emissiveIntensity = on ? 0.7 : 0.04;
           gear.glow.visible = on;
+          if (had) playSfx('gear', { pos: [gearGeoX[i], 3.95, -ROOM.d / 2 + 0.45] });
         }
         if (on) {
           gear.group.rotation.z += gear.dir * dt * 1.15;
@@ -241,6 +250,7 @@ export function buildRoom11() {
         const flick = Math.sin(t * 11 + i * 1.9) * 4 + Math.sin(t * 4.3 + i) * 2.4;
         torch.userData.light.intensity = 40 + flick;
         torch.userData.flame.scale.setScalar(0.9 + Math.sin(t * 12 + i) * 0.16);
+        if (torch.userData.halo) torch.userData.halo.material.opacity = 0.46 + Math.sin(t * 9 + i * 2) * 0.1;
       });
       gateLight.intensity = 16 + Math.sin(t * 1.5) * 2;
       gearSpot.intensity = 40 + Math.sin(t * 2.1) * 2.5;

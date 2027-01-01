@@ -14,6 +14,7 @@ import {
   bannerTexture,
   globeTexture,
 } from './textures.js';
+import { makeGlowSprite, makeLightBeam } from './effects.js';
 
 export function mesh(geo, mat) {
   return new THREE.Mesh(geo, mat);
@@ -169,6 +170,15 @@ export function makeChandelier() {
   g.add(light);
   g.userData.light = light;
   g.userData.flames = g.children.filter((c) => c.material && c.material.type === 'MeshBasicMaterial');
+  // پرتو حجمی و هالهٔ نور شمع‌ها
+  const beam = makeLightBeam({ color: 0xffc27a, topRadius: 0.14, bottomRadius: 1.85, height: 2.7, opacity: 0.075, segments: 20 });
+  beam.position.y = 0.15 - 1.35;
+  g.add(beam);
+  const halo = makeGlowSprite(0xffc27a, 0.32, 1.15);
+  halo.position.y = 0.18;
+  g.add(halo);
+  g.userData.beam = beam;
+  g.userData.halo = halo;
   return g;
 }
 
@@ -191,7 +201,11 @@ export function makeSconce() {
   const light = new THREE.PointLight(0xffb46b, 7, 5, 2);
   light.position.set(0.2, 0.2, 0.12);
   g.add(light);
+  const halo = makeGlowSprite(0xffc070, 0.5, 0.55);
+  halo.position.set(0.17, 0.17, 0.06);
+  g.add(halo);
   g.userData.light = light;
+  g.userData.halo = halo;
   return g;
 }
 
@@ -212,9 +226,18 @@ export function makeTorch() {
   const light = new THREE.PointLight(0xff9440, 16, 8, 2);
   light.position.y = 0.5;
   g.add(light);
+  // هالهٔ شعله + پرتو حجمی رو به بالا + جرقه‌های ریز
+  const halo = makeGlowSprite(0xffa24a, 0.55, 0.95);
+  halo.position.y = 0.48;
+  g.add(halo);
+  const beam = makeLightBeam({ color: 0xff9a4a, topRadius: 0.52, bottomRadius: 0.07, height: 0.95, opacity: 0.12, segments: 12 });
+  beam.position.y = 0.95;
+  g.add(beam);
   g.userData.light = light;
   g.userData.flame = flame;
   g.userData.coal = coal;
+  g.userData.halo = halo;
+  g.userData.beam = beam;
   return g;
 }
 

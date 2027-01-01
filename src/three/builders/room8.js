@@ -23,6 +23,7 @@ import {
 } from '../textures.js';
 import { ROOM8_ICONS, ROOM8_CLUES } from '../../../shared/content.js';
 import { makeClueBoard, textPlane, halo } from './kit.js';
+import { playSfx } from '../../lib/sound.js';
 
 const ROOM = { w: 9, d: 7, h: 3.8 };
 const ICON_IDS = ['moon', 'sun', 'star'];
@@ -238,17 +239,21 @@ export function buildRoom8() {
         const isMatched = Boolean(state?.solved) || matched.includes(i);
         const sym = show[i] || null;
         if (mirror.shownSymbol !== sym) {
+          const had = mirror.shownSymbol !== undefined;
           mirror.shownSymbol = sym;
           ICON_IDS.forEach((id) => {
             mirror.icons[id].visible = sym === id;
           });
+          if (had && sym) playSfx('magic', { pos: [mirror.x ?? 0, 1.5, -2.2], freq: 600, vol: 0.7 });
         }
         if (mirror.matched !== isMatched) {
+          const had = mirror.matched !== undefined;
           mirror.matched = isMatched;
           mirror.faceMat.color.set(isMatched ? 0x6a4a18 : 0x1c2c44);
           mirror.faceMat.emissive.set(isMatched ? 0x8a5a18 : 0x0c1626);
           mirror.faceMat.emissiveIntensity = isMatched ? 0.9 : 0.5;
           mirror.faceMat.roughness = isMatched ? 0.3 : 0.12;
+          if (had && isMatched && !state?.solved) playSfx('chime', { pos: [mirror.x ?? 0, 1.5, -2.2], vol: 0.55 });
         }
         const lit = isMatched || Boolean(sym);
         mirror.glow.visible = lit;

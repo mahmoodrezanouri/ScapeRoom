@@ -14,6 +14,7 @@ import {
 } from '../props.js';
 import { ROOM10_CLUES } from '../../../shared/content.js';
 import { makeClueBoard, makePendant, textPlane, halo } from './kit.js';
+import { playSfx } from '../../lib/sound.js';
 
 const ROOM = { w: 9, d: 8, h: 4.4 };
 
@@ -144,7 +145,7 @@ export function buildRoom10() {
     starGroup.add(num);
 
     group.add(starGroup);
-    stars.push({ starGroup, coreMat, rayMat, glow });
+    stars.push({ starGroup, coreMat, rayMat, glow, x: sx, y: sy, z: boardZ + 0.14 });
     hotspots.push({
       id: `star-${i}`,
       object: starGroup,
@@ -227,7 +228,8 @@ export function buildRoom10() {
   group.add(globe);
   colliders.push({ min: { x: 2.6, z: -2.7 }, max: { x: 3.4, z: -1.9 } });
 
-  const lastOn = new Array(9).fill(false);
+  const lastOn = new Array(9).fill(null);
+  let solvedPrev10 = false;
 
   return {
     group,
@@ -241,20 +243,32 @@ export function buildRoom10() {
     update(state, dt, t) {
       const arr = state?.stars || [];
       const solved = Boolean(state?.solved);
+      if (solved && !solvedPrev10) {
+        solvedPrev10 = true;
+        setTimeout(() => playSfx('chime', { pos: [0, 2.6, -1.2] }), 150);
+      } else if (!solved) {
+        solvedPrev10 = false;
+      }
       for (let i = 0; i < 9; i += 1) {
         const on = solved || Boolean(arr[i]);
         const star = stars[i];
         if (lastOn[i] !== on) {
+          const had = lastOn[i] !== null;
           lastOn[i] = on;
           star.glow.visible = on;
           star.rayMat.opacity = on ? 0.85 : 0;
           star.coreMat.emissiveIntensity = on ? 3.2 : 0.12;
           star.coreMat.color.set(on ? 0xeaf2ff : 0x25304e);
+          if (had && on && !solved) {
+            star.glow.scale.set(1.3, 1.3, 1);
+            playSfx('magic', { pos: [star.x, star.y, star.z + 0.3], freq: 560 + (i % 4) * 110 });
+          }
         }
         if (on) {
           const pulse = 0.86 + Math.sin(t * 3 + i * 1.7) * 0.14;
           star.glow.material.opacity = 0.72 + Math.sin(t * 2.6 + i * 1.3) * 0.16;
-          star.glow.scale.set(pulse * 0.85, pulse * 0.85, 1);
+          star.glow.scale.x += (pulse * 0.85 - star.glow.scale.x) * Math.min(1, dt * 5);
+          star.glow.scale.y += (pulse * 0.85 - star.glow.scale.y) * Math.min(1, dt * 5);
           star.rayMat.opacity = 0.65 + Math.sin(t * 4 + i) * 0.2;
         }
       }

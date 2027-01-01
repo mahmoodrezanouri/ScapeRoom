@@ -10,6 +10,9 @@ import {
 import { canvasTexture } from '../textures.js';
 import { ROOM14_RUNES, ROOM14_POEM } from '../../../shared/content.js';
 import { makeClueBoard, textPlane, halo } from './kit.js';
+import { attachModel } from '../models.js';
+import { playSfx } from '../../lib/sound.js';
+import { makeLightBeam } from '../effects.js';
 
 const ROOM = { w: 10, d: 8, h: 4.8 };
 const PEDESTAL_SPOTS = [
@@ -93,6 +96,21 @@ export function buildRoom14() {
   const ringInner = mesh(new THREE.TorusGeometry(1.34, 0.05, 10, 40), stdMat({ color: 0xd8c8ff, emissive: 0xd8c8ff, emissiveIntensity: 1.3, roughness: 0.25 }));
   portal.add(ringInner);
 
+  // دروازهٔ واقعی ستارگان (GLB) — جایگزین حلقه‌های رویه‌ای
+  const gateEmissives = [];
+  attachModel('star-gate', portal, {
+    onReady(clone) {
+      ring.visible = false;
+      ringInner.visible = false;
+      clone.position.set(0, 0, 0);
+      clone.traverse((o) => {
+        if (o.isMesh && o.material && o.material.emissive) {
+          gateEmissives.push({ mat: o.material, base: o.material.emissiveIntensity || 1 });
+        }
+      });
+    },
+  });
+
   const swirlMat = new THREE.MeshBasicMaterial({ map: portalTexture() });
   const swirl = mesh(new THREE.CircleGeometry(1.34, 44), swirlMat);
   swirl.position.z = -0.02;
@@ -122,6 +140,12 @@ export function buildRoom14() {
   portalLight.position.set(0, 2.55, zBack + 1.5);
   group.add(portalLight);
   lights.push(portalLight);
+
+  // پرتو حجمی بنفش که از دروازه به داخل اتاق می‌تابد
+  const gateBeam = makeLightBeam({ color: 0x9b7bff, topRadius: 2.3, bottomRadius: 1.3, height: 3.6, opacity: 0.045, segments: 22 });
+  gateBeam.rotation.x = Math.PI / 2;
+  gateBeam.position.set(0, 2.55, zBack + 0.42 + 1.8);
+  group.add(gateBeam);
 
   /* ── ستون‌های دو طرف دروازه ── */
   const pillarMat = stdMat({ color: 0x3a3a56, roughness: 0.7, metalness: 0.25, emissive: 0x1a1838, emissiveIntensity: 0.4 });
@@ -211,7 +235,7 @@ export function buildRoom14() {
 
     group.add(g);
     colliders.push({ min: { x: x - 0.32, z: z - 0.32 }, max: { x: x + 0.32, z: z + 0.32 } });
-    runes.push({ g, slab, glow, icon });
+    runes.push({ g, slab, glow, icon, x, z, pulse: 0 });
     hotspots.push({
       id: `rune-${rune.id}`,
       object: g,
@@ -286,6 +310,8 @@ export function buildRoom14() {
   group.add(dust);
 
   const lastUsed = [];
+  let solvedPrev = false;
+  let gateOpen = 0;
 
   return {
     group,
@@ -299,34 +325,64 @@ export function buildRoom14() {
     update(state, dt, t) {
       const progress = state?.progress || [];
       const solved = Boolean(state?.solved);
-      swirl.rotation.z -= dt * 0.18;
+      if (solved && !solvedPrev) {
+        solvedPrev = true;
+        playSfx('gate', { pos: [0, 2.4, zBack + 1.2], life: 4.2 });
+        setTimeout(() => playSfx('chime', { pos: [0, 2.4, zBack + 1.6], life: 3.4 }), 900);
+      } else if (!solved) {
+        solvedPrev = false;
+      }
+      gateOpen = solved ? Math.min(1, gateOpen + dt / 1.5) : Math.max(0, gateOpen - dt * 1.5);
+      const openEase = gateOpen * gateOpen * (3 - 2 * gateOpen);
+
+      swirl.rotation.z -= dt * (0.18 + openEase * 1.8);
       ringMat.emissiveIntensity = 1.4 + Math.sin(t * 2.2) * 0.35;
       ringMat.emissive.setHSL(0.72 + Math.sin(t * 0.5) * 0.04, 0.8, 0.68);
-      portalGlow.material.opacity = 0.42 + Math.sin(t * 1.6) * 0.1;
-      portalLight.intensity = 28 + Math.sin(t * 2.1) * 3;
-      floorCircle.rotation.z += dt * 0.05;
+      for (const g of gateEmissives) {
+        g.mat.emissiveIntensity = g.base * (0.85 + Math.sin(t * 2.2) * 0.2 + openEase * 0.9);
+      }
+      portalGlow.material.opacity = 0.42 + openEase * 0.32 + Math.sin(t * 1.6) * 0.1;
+      portalGlow.scale.setScalar(1 + openEase * 0.25);
+      portalLight.intensity = 28 + openEase * 48 + Math.sin(t * 2.1) * 3;
+      gateBeam.material.opacity = 0.045 + openEase * 0.085 + Math.sin(t * 1.3) * 0.012;
+      floorCircle.rotation.z += dt * (0.05 + openEase * 0.3);
+      floorCircle.material.opacity = 0.82 + openEase * 0.18;
+
       ROOM14_RUNES.forEach((rune, i) => {
         const used = solved || progress.includes(rune.id);
         if (lastUsed[i] !== used) {
+          const first = lastUsed[i] === undefined;
           lastUsed[i] = used;
           runes[i].glow.visible = used;
           runes[i].slab.material.emissiveIntensity = used ? 0.9 : 0.15;
           runes[i].icon.material.color.set(used ? 0xffffff : 0xa89ccc);
+          if (used && !first && !solved) {
+            runes[i].pulse = 1;
+            playSfx('rune', { pos: [runes[i].x, 1.4, runes[i].z], freq: 560 + i * 105 });
+          }
         }
         if (used) {
-          runes[i].glow.material.opacity = 0.62 + Math.sin(t * 3 + i * 1.3) * 0.14;
+          const pulse = runes[i].pulse;
+          runes[i].pulse = Math.max(0, pulse - dt * 1.25);
+          runes[i].glow.material.opacity = 0.62 + pulse * 0.35 + Math.sin(t * 3 + i * 1.3) * 0.14;
+          runes[i].glow.scale.setScalar(0.85 + pulse * 0.7);
+          runes[i].slab.position.y = 1.34 + pulse * 0.07 + Math.sin(t * 1.9 + i) * 0.008;
+          runes[i].icon.position.y = 1.36 + pulse * 0.07 + Math.sin(t * 1.9 + i) * 0.008;
+        } else {
+          runes[i].slab.position.y = 1.34;
+          runes[i].icon.position.y = 1.36;
         }
       });
       crystals.forEach((c) => {
-        c.mesh.position.y = c.baseY + Math.sin(t * 0.9 + c.phase) * 0.12;
-        c.mesh.rotation.y += dt * 0.5;
+        c.mesh.position.y = c.baseY + Math.sin(t * 0.9 + c.phase) * (0.12 + openEase * 0.12);
+        c.mesh.rotation.y += dt * (0.5 + openEase * 2.4);
       });
-      dust.material.opacity = 0.62 + Math.sin(t * 1.1) * 0.12;
+      dust.material.opacity = 0.62 + openEase * 0.18 + Math.sin(t * 1.1) * 0.12;
       torches.forEach((torch, i) => {
         torch.userData.light.intensity = 32 + Math.sin(t * 10.8 + i * 2) * 3 + Math.sin(t * 4.1 + i) * 1.8;
         torch.userData.flame.scale.setScalar(0.9 + Math.sin(t * 12 + i) * 0.15);
       });
-      fill.intensity = 18 + Math.sin(t * 0.9) * 1.4;
+      fill.intensity = 18 + openEase * 20 + Math.sin(t * 0.9) * 1.4;
     },
   };
 }

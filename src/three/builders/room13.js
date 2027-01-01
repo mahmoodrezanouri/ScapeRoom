@@ -23,8 +23,10 @@ import {
 } from '../textures.js';
 import { ROOM13_NOTES, ROOM13_CLUES } from '../../../shared/content.js';
 import { textPlane, halo, makeSign } from './kit.js';
+import { playSfx } from '../../lib/sound.js';
 
 const ROOM = { w: 9, d: 8, h: 4.3 };
+const NOTE_FREQ = { do: 261.63, re: 293.66, mi: 329.63, fa: 349.23, sol: 392.0 };
 
 export function buildRoom13() {
   const shell = makeShell({
@@ -63,6 +65,8 @@ export function buildRoom13() {
   const valanceGold = mesh(new THREE.BoxGeometry(7.64, 0.07, 0.22), metalMat({ color: 0xc8a04a, roughness: 0.35 }));
   valanceGold.position.set(0, ROOM.h - 0.6, -ROOM.d / 2 + 0.33);
   group.add(valanceGold);
+
+  let solvedPrev = false;
 
   /* ── نورها ── */
   const chandelier = makeChandelier();
@@ -150,7 +154,16 @@ export function buildRoom13() {
     swing.add(tag);
 
     group.add(swing);
-    bells.push({ swing, bellMat, glow, note });
+    bells.push({
+      swing,
+      bellMat,
+      glow,
+      note,
+      x,
+      freq: NOTE_FREQ[note.id] || 392,
+      ringing: -1,
+      activePrev: false,
+    });
     hotspots.push({
       id: `bell-${note.id}`,
       object: swing,
@@ -242,12 +255,34 @@ export function buildRoom13() {
     update(state, dt, t) {
       const progress = state?.progress || [];
       const solved = Boolean(state?.solved);
+      if (solved && !solvedPrev) {
+        solvedPrev = true;
+        setTimeout(() => playSfx('chime', { pos: [0, 2.2, -1.8] }), 700);
+      } else if (!solved) {
+        solvedPrev = false;
+      }
       bells.forEach((bell, i) => {
         const active = solved || progress.includes(bell.note.id);
+        if (active && !bell.activePrev) {
+          bell.ringing = t;
+          // در حالت حل معما ناقوس‌ها پشت سر هم نواخته می‌شوند
+          const delay = solved ? i * 110 : 0;
+          playSfx('bell', { pos: [bell.x, 2.1, -2.5], freq: bell.freq, delay, life: 3.6 });
+        }
+        bell.activePrev = active;
+        if (!active) bell.ringing = -1;
         bell.glow.visible = active;
         bell.bellMat.emissiveIntensity = active ? 1.5 : 0.35;
-        const angle = Math.sin(t * 1.5 + i * 1.2) * 0.022 + (active ? Math.sin(t * 6 + i) * 0.07 : 0);
-        bell.swing.rotation.z = angle;
+        let ring = 0;
+        if (bell.ringing >= 0) {
+          const rt = t - bell.ringing;
+          ring = Math.sin(rt * 7.4 + i * 0.7) * 0.22 * Math.exp(-rt * 1.2);
+          if (rt > 4.5) bell.ringing = -1;
+        }
+        const sway = active
+          ? Math.sin(t * 1.6 + i * 1.1) * 0.03
+          : Math.sin(t * 0.9 + i * 1.2) * 0.018;
+        bell.swing.rotation.z = sway + ring;
         if (active) bell.glow.material.opacity = 0.65 + Math.sin(t * 4 + i) * 0.15;
       });
       chandelier.userData.light.intensity = 28 + Math.sin(t * 5.2) * 1.4;

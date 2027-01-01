@@ -11,6 +11,7 @@ import {
 import { plasterTexture, stoneTexture, panelWoodTexture } from '../textures.js';
 import { ROOM5_PLANTS, ROOM5_CLUES } from '../../../shared/content.js';
 import { makeClueBoard, makePendant, textPlane, halo, cylinder } from './kit.js';
+import { playSfx } from '../../lib/sound.js';
 
 const ROOM = { w: 8, d: 7, h: 3.7 };
 
@@ -228,6 +229,7 @@ export function buildRoom5() {
   group.add(bottleNeck);
 
   const bloomLast = {};
+  let solvedPrev = false;
 
   return {
     group,
@@ -241,14 +243,25 @@ export function buildRoom5() {
     update(state, dt, t) {
       const progress = state?.progress || [];
       const solved = Boolean(state?.solved);
-      for (const plant of ROOM5_PLANTS) {
+      if (solved && !solvedPrev) {
+        solvedPrev = true;
+        setTimeout(() => playSfx('chime', { pos: [0, 1.4, -1.8] }), 150);
+      } else if (!solved) {
+        solvedPrev = false;
+      }
+      ROOM5_PLANTS.forEach((plant, idx) => {
         const entry = plants[plant.id];
         const active = solved || progress.includes(plant.id);
         const key = active ? 'on' : 'off';
         if (bloomLast[plant.id] !== key) {
+          const had = bloomLast[plant.id] !== undefined;
           bloomLast[plant.id] = key;
           entry.glow.visible = active;
           entry.petalMat.emissiveIntensity = active ? 1.15 : 0.18;
+          if (active && had) {
+            entry.bloom.scale.setScalar(Math.max(0.4, entry.bloom.scale.x * 0.85));
+            playSfx('magic', { pos: [-2.6 + idx * 1.3, 1.3, -1.9], freq: 520 + idx * 90 });
+          }
         }
         const targetScale = active ? 1 : 0.52;
         const s = entry.bloom.scale.x + (targetScale - entry.bloom.scale.x) * Math.min(1, dt * 7);
@@ -256,7 +269,7 @@ export function buildRoom5() {
         if (active) {
           entry.glow.material.opacity = 0.68 + Math.sin(t * 2.6 + plant.name.length) * 0.16;
         }
-      }
+      });
       growSpot.intensity = 46 + Math.sin(t * 1.7) * 3;
       pendA.userData.light.intensity = 34 + Math.sin(t * 5.1) * 1.2;
       pendB.userData.light.intensity = 34 + Math.sin(t * 4.7 + 1.2) * 1.2;

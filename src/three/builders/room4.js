@@ -23,6 +23,9 @@ import {
   stoneTexture,
 } from '../textures.js';
 import { ROOM4_BUTTON_ORDER, ROOM4_ELEMENTS } from '../../../shared/content.js';
+import { attachModel } from '../models.js';
+import { playSfx } from '../../lib/sound.js';
+import { makeLightBeam } from '../effects.js';
 
 const ROOM = { w: 9, d: 7, h: 4.2 };
 const BY_ID = Object.fromEntries(ROOM4_ELEMENTS.map((e) => [e.id, e]));
@@ -47,22 +50,49 @@ export function buildRoom4() {
   archTop.position.set(0, 4.1, -0.1);
   doorWay.add(archTop);
 
-  const door = makeDoor(2.6, 3.5, { ironBands: true });
-  door.position.y = 0;
-  doorWay.add(door);
+  // لولای در: در چوبی حول لبهٔ چپ باز می‌شود
+  const doorPivot = new THREE.Group();
+  doorPivot.position.set(-1.3, 0, 0);
+  doorWay.add(doorPivot);
 
-  // نوارهای نشان روی در
+  // جایگزین رویه‌ای (تا بارگیری مدل واقعی GLB)
+  const doorFallback = makeDoor(2.6, 3.5, { ironBands: true });
+  doorFallback.position.set(1.3, 0, 0);
+  doorPivot.add(doorFallback);
+
+  // مدل واقعی درِ خروج
+  attachModel('exit-door', doorPivot, {
+    onReady(clone) {
+      doorFallback.visible = false;
+      clone.position.set(0, 0, 0);
+    },
+  });
+
+  // نور طلایی که با باز شدن در از بیرون می‌تابد
+  const doorLightPlane = mesh(
+    new THREE.PlaneGeometry(2.66, 3.52),
+    new THREE.MeshBasicMaterial({ color: 0xffe2a6, transparent: true, opacity: 0, depthWrite: false })
+  );
+  doorLightPlane.position.set(0, 1.77, -0.075);
+  doorWay.add(doorLightPlane);
+
+  const doorBeam = makeLightBeam({ color: 0xffd89a, topRadius: 2.25, bottomRadius: 1.1, height: 3.3, opacity: 0, segments: 20 });
+  doorBeam.rotation.x = Math.PI / 2;
+  doorBeam.position.set(0, 1.85, -ROOM.d / 2 + 0.36 + 1.65);
+  group.add(doorBeam);
+
+  // نوارهای نشان روی در (همراه با در باز می‌شوند)
   const slotsCanvas = dynamicCanvas(1280, 256);
   const slotsPlane = mesh(new THREE.PlaneGeometry(2.1, 0.42), new THREE.MeshBasicMaterial({ map: slotsCanvas.tex, transparent: true }));
-  slotsPlane.position.set(0, 2.55, 0.09);
-  doorWay.add(slotsPlane);
+  slotsPlane.position.set(1.3, 2.55, 0.1);
+  doorPivot.add(slotsPlane);
 
   const runes = mesh(
     new THREE.PlaneGeometry(1.6, 0.22),
     new THREE.MeshBasicMaterial({ map: labelTexture('✦ ✦ ✦', { w: 512, h: 72, bg: 'rgba(0,0,0,0)', fg: 'rgba(255,214,140,0.85)', size: 54 }), transparent: true })
   );
-  runes.position.set(0, 3.05, 0.09);
-  doorWay.add(runes);
+  runes.position.set(1.3, 3.05, 0.1);
+  doorPivot.add(runes);
 
   doorWay.position.set(0, 0, -ROOM.d / 2 + 0.36);
   group.add(doorWay);
@@ -219,6 +249,9 @@ export function buildRoom4() {
   /* ── ترسیم وضعیت جای نشان‌ها ── */
   let lastProgress = null;
   let lastUsed = null;
+  let lastSoundUsed = null;
+  let doorOpen = 0;
+  let solvedPrev = false;
   const drawSlots = (progress) => {
     const { ctx, canvas } = slotsCanvas;
     ctx.clearRect(0, 0, canvas.width, canvas.height);
@@ -274,6 +307,7 @@ export function buildRoom4() {
     fog: new THREE.FogExp2(0x100c0a, 0.014),
     update(state, dt, t) {
       const progress = state?.progress || [];
+      const solved = Boolean(state?.solved);
       const usedKey = progress.join(',');
       if (usedKey !== lastUsed) {
         lastUsed = usedKey;
@@ -283,11 +317,45 @@ export function buildRoom4() {
         lastProgress = usedKey;
         drawSlots(progress);
       }
+      if (usedKey !== lastSoundUsed) {
+        const prev = lastSoundUsed ? lastSoundUsed.split(',').filter(Boolean).length : 0;
+        const next = progress.length;
+        lastSoundUsed = usedKey;
+        if (next > prev) {
+          playSfx('magic', { pos: [0, 1.16, -ROOM.d / 2 + 1.75], freq: 700 + prev * 110 });
+        }
+      }
+
+      // باز شدن در خروج هنگام حل معما
+      if (solved && !solvedPrev) {
+        solvedPrev = true;
+        playSfx('door', { pos: [0, 1.6, -ROOM.d / 2 + 0.5] });
+        setTimeout(() => playSfx('chime', { pos: [0, 1.6, -ROOM.d / 2 + 1.1] }), 950);
+      }
+      if (solved) {
+        doorOpen = Math.min(1, doorOpen + dt * 0.8);
+        const e = doorOpen < 0.5 ? 2 * doorOpen * doorOpen : 1 - Math.pow(-2 * doorOpen + 2, 2) / 2;
+        doorPivot.rotation.y = -e * 1.18;
+        doorLightPlane.material.opacity = e * 0.85;
+        doorBeam.material.opacity = e * 0.1;
+        glow.intensity = 24 + e * 28 + Math.sin(t * 1.6) * 2.4;
+        glowPool.material.opacity = 0.78 + e * 0.2 + Math.sin(t * 1.3) * 0.08;
+      } else {
+        solvedPrev = false;
+        doorOpen = 0;
+        doorPivot.rotation.y = 0;
+        doorLightPlane.material.opacity = 0;
+        doorBeam.material.opacity = 0;
+        glow.intensity = 24 + Math.sin(t * 1.6) * 2.4;
+        glowPool.material.opacity = 0.78 + Math.sin(t * 1.3) * 0.08;
+      }
+
       torchL.userData.light.intensity = 44 + Math.sin(t * 11.3) * 5 + Math.sin(t * 4.1) * 3;
       torchR.userData.light.intensity = 44 + Math.sin(t * 10.1 + 2) * 5 + Math.sin(t * 3.7 + 1) * 3;
       torchL.userData.flame.scale.setScalar(0.9 + Math.sin(t * 13) * 0.16);
       torchR.userData.flame.scale.setScalar(0.92 + Math.sin(t * 12 + 1) * 0.18);
-      glow.intensity = 24 + Math.sin(t * 1.6) * 2.4;
+      torchL.userData.halo.material.opacity = 0.46 + Math.sin(t * 9.1) * 0.1;
+      torchR.userData.halo.material.opacity = 0.46 + Math.sin(t * 8.7 + 1) * 0.1;
       glowStrip.material.opacity = 0.7 + Math.sin(t * 1.6) * 0.18;
       pedestalSpot.intensity = 46 + Math.sin(t * 2.3) * 2.5;
     },

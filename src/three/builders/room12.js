@@ -11,6 +11,8 @@ import {
 import { stoneTexture, canvasTexture } from '../textures.js';
 import { ROOM12_SYMBOLS, ROOM12_TOTEMS, ROOM12_CLUES } from '../../../shared/content.js';
 import { makeClueBoard, makeMedallion, textPlane, halo } from './kit.js';
+import { attachModel } from '../models.js';
+import { playSfx } from '../../lib/sound.js';
 
 const ROOM = { w: 9, d: 8, h: 4.3 };
 const SYMBOL_IDS = ROOM12_SYMBOLS.map((s) => s.id);
@@ -88,8 +90,19 @@ export function buildRoom12() {
     crown.rotation.y = Math.PI / 4;
     g.add(crown);
 
+    // مدل واقعی توتم سنگی (GLB) روی بدنهٔ رویه‌ای
+    attachModel('totem', g, {
+      onReady(clone) {
+        base.visible = false;
+        pillar.visible = false;
+        cap.visible = false;
+        crown.visible = false;
+        clone.position.set(0, 0, 0);
+      },
+    });
+
     const disc = mesh(new THREE.CircleGeometry(0.23, 24), darkStone);
-    disc.position.set(0, 1.25, 0.256);
+    disc.position.set(0, 1.25, 0.262);
     g.add(disc);
 
     const symbols = {};
@@ -102,7 +115,7 @@ export function buildRoom12() {
           depthWrite: false,
         })
       );
-      plane.position.set(0, 1.25, 0.266);
+      plane.position.set(0, 1.25, 0.272);
       plane.visible = false;
       g.add(plane);
       symbols[sym.id] = plane;
@@ -129,7 +142,7 @@ export function buildRoom12() {
 
     group.add(g);
     colliders.push({ min: { x: x - 0.36, z: -2.46 }, max: { x: x + 0.36, z: -1.74 } });
-    totems.push({ g, symbols, glow, shown: null });
+    totems.push({ g, symbols, glow, shown: null, x, kick: 0 });
     hotspots.push({
       id: `totem-${i}`,
       object: g,
@@ -250,6 +263,8 @@ export function buildRoom12() {
   group.add(fill);
 
   const lastSymbol = [];
+  let solvedPrev = false;
+  let orbBurst = 0;
 
   return {
     group,
@@ -263,23 +278,50 @@ export function buildRoom12() {
     update(state, dt, t) {
       const values = state?.totems || [0, 0, 0, 0];
       const solved = Boolean(state?.solved);
+      if (solved && !solvedPrev) {
+        solvedPrev = true;
+        orbBurst = 1;
+        playSfx('chime', { pos: [0, 1.5, -0.55] });
+      } else if (!solved) {
+        solvedPrev = false;
+      }
+      orbBurst = Math.max(0, orbBurst - dt * 0.55);
       totems.forEach((totem, i) => {
         const idx = solved ? i % 3 : (Number(values[i]) || 0) % 3;
         const symId = SYMBOL_IDS[idx];
         if (lastSymbol[i] !== symId) {
+          const hadPrevious = lastSymbol[i] != null;
           lastSymbol[i] = symId;
           Object.keys(totem.symbols).forEach((id) => {
             totem.symbols[id].visible = id === symId;
           });
+          if (hadPrevious && !solved) {
+            totem.kick = 1;
+            playSfx('magic', { pos: [totem.x, 1.4, -2.1], freq: 470 + idx * 130 });
+          }
+        }
+        if (solved && totem.kick < 0.4) totem.kick = Math.max(totem.kick, 0.4);
+        // چرخش فنری توتم هنگام تغییر نشان
+        if (totem.kick > 0) {
+          totem.kick = Math.max(0, totem.kick - dt * 1.7);
+          const ph = (1 - totem.kick) * Math.PI * 4;
+          totem.g.rotation.y = Math.sin(ph) * totem.kick * 0.32;
+          totem.g.position.y = Math.max(0, Math.sin(ph * 0.5)) * totem.kick * 0.04;
+          totem.g.rotation.z = Math.sin(ph) * totem.kick * 0.02;
+        } else {
+          totem.g.rotation.y = 0;
+          totem.g.rotation.z = 0;
+          totem.g.position.y = 0;
         }
         totem.glow.visible = true;
-        totem.glow.material.opacity = 0.22 + Math.sin(t * 2 + i * 1.4) * 0.08;
+        totem.glow.material.opacity = 0.22 + totem.kick * 0.35 + Math.sin(t * 2 + i * 1.4) * 0.08;
       });
       orb.position.y = 1.34 + Math.sin(t * 1.6) * 0.035;
-      orbMat.emissiveIntensity = 1.0 + Math.sin(t * 2.6) * 0.25;
-      orbHalo.material.opacity = 0.55 + Math.sin(t * 2.6) * 0.14;
+      orbMat.emissiveIntensity = 1.0 + orbBurst * 1.8 + Math.sin(t * 2.6) * 0.25;
+      orbHalo.material.opacity = 0.55 + orbBurst * 0.35 + Math.sin(t * 2.6) * 0.14;
+      orbHalo.scale.setScalar(1.3 + orbBurst * 1.2);
       orbHalo.position.y = 1.34 + Math.sin(t * 1.6) * 0.035;
-      orbLight.intensity = 16 + Math.sin(t * 2.2) * 2.4;
+      orbLight.intensity = 16 + orbBurst * 26 + Math.sin(t * 2.2) * 2.4;
       sunHalo.material.opacity = 0.4 + Math.sin(t * 1.2) * 0.1;
       sunDisc.rotation.z = Math.sin(t * 0.4) * 0.05;
       torches.forEach((torch, i) => {

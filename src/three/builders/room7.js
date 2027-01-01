@@ -25,6 +25,8 @@ import {
 } from '../textures.js';
 import { ROOM7_CLOCKS, ROOM7_CLUES } from '../../../shared/content.js';
 import { makeClueBoard, textPlane, halo } from './kit.js';
+import { attachModel } from '../models.js';
+import { playSfx } from '../../lib/sound.js';
 
 const ROOM = { w: 8.6, d: 7, h: 3.7 };
 const DIAL_COLORS = ['255,200,110', '190,214,255', '214,180,255'];
@@ -158,6 +160,13 @@ export function buildRoom7() {
 
     const ring = mesh(new THREE.TorusGeometry(0.68, 0.08, 14, 40), metalMat({ color: 0xb08a3a, roughness: 0.3, metalness: 0.9 }));
     g.add(ring);
+    // قاب چوبی و طوق تزئینی واقعی (GLB) روی حلقهٔ رویه‌ای
+    attachModel('clock', g, {
+      onReady(clone) {
+        ring.visible = false;
+        clone.position.set(0, 0, 0);
+      },
+    });
     const back = mesh(new THREE.CircleGeometry(0.65, 36), new THREE.MeshBasicMaterial({ color: 0x1c1208 }));
     back.position.z = -0.012;
     g.add(back);
@@ -174,9 +183,21 @@ export function buildRoom7() {
     handTip.position.y = 0.4;
     handPivot.add(handTip);
     g.add(handPivot);
+
+    // عقربهٔ ثانیه‌شمار نازک که پیوسته می‌چرخد
+    const secondPivot = new THREE.Group();
+    secondPivot.position.z = 0.048;
+    const secondHand = mesh(new THREE.BoxGeometry(0.016, 0.5, 0.01), stdMat({ color: 0xb03024, roughness: 0.45 }));
+    secondHand.position.y = 0.2;
+    secondPivot.add(secondHand);
+    const secondTail = mesh(new THREE.BoxGeometry(0.022, 0.11, 0.012), stdMat({ color: 0xb03024, roughness: 0.45 }));
+    secondTail.position.y = -0.09;
+    secondPivot.add(secondTail);
+    g.add(secondPivot);
+
     const hub = mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.06, 14), metalMat({ color: 0xd8b055, roughness: 0.25 }));
     hub.rotation.x = Math.PI / 2;
-    hub.position.z = 0.055;
+    hub.position.z = 0.062;
     g.add(hub);
 
     const glow = halo(DIAL_COLORS[i % DIAL_COLORS.length]);
@@ -192,7 +213,7 @@ export function buildRoom7() {
       fg: '#ffe8b8',
       bg: 'rgba(26,16,8,0.88)',
     });
-    title.position.set(0, 0.96, 0.02);
+    title.position.set(0, 1.18, 0.02);
     g.add(title);
 
     const readout = dynamicCanvas(256, 80);
@@ -204,7 +225,7 @@ export function buildRoom7() {
     g.add(readoutPlane);
 
     group.add(g);
-    const state = { g, handPivot, glow, readout, value: null };
+    const state = { g, handPivot, secondPivot, glow, readout, value: null };
     clocks.push(state);
 
     hotspots.push({
@@ -339,6 +360,9 @@ export function buildRoom7() {
   }
 
   const lastDials = [null, null, null];
+  let lastAttempts = 0;
+  let solvedPrev = false;
+  let leverPulledAt = -10;
 
   return {
     group,
@@ -351,6 +375,8 @@ export function buildRoom7() {
     fog: new THREE.FogExp2(0x120d08, 0.013),
     update(state, dt, t) {
       const dials = state?.dials || [1, 1, 1];
+      const solved = Boolean(state?.solved);
+      const attempts = Number(state?.attempts) || 0;
       clocks.forEach((clock, i) => {
         const value = Number(dials[i]) || 1;
         if (lastDials[i] !== value) {
@@ -362,14 +388,37 @@ export function buildRoom7() {
         while (diff > Math.PI) diff -= Math.PI * 2;
         while (diff < -Math.PI) diff += Math.PI * 2;
         clock.handPivot.rotation.z += diff * Math.min(1, dt * 8);
+        // ثانیه‌شمار (چرخش نرم و پیوسته)
+        clock.secondPivot.rotation.z -= dt * (Math.PI * 2 / 60);
         clock.glow.material.opacity = 0.3 + Math.sin(t * 1.6 + i * 1.7) * 0.1;
       });
       gears.forEach((g, i) => {
         g.mesh.rotation.z += g.speed * dt;
       });
-      leverArm.rotation.z = -0.6 + Math.sin(t * 1.8) * 0.03;
-      leverHalo.material.opacity = 0.5 + Math.sin(t * 3) * 0.14;
-      leverKnob.material.emissiveIntensity = 0.5 + Math.sin(t * 3) * 0.18;
+
+      // کشیدن اهرم هنگام آزمایش: حرکت فنری + صدا
+      if (attempts !== lastAttempts) {
+        lastAttempts = attempts;
+        leverPulledAt = t;
+        playSfx('lever', { pos: [2.9, 1.2, 1.2] });
+      }
+      if (solved && !solvedPrev) {
+        solvedPrev = true;
+        setTimeout(() => playSfx('chime', { pos: [2.9, 1.3, 1.2] }), 110);
+      } else if (!solved) {
+        solvedPrev = false;
+      }
+      const pullT = t - leverPulledAt;
+      let pull = 0;
+      if (pullT >= 0 && pullT < 2.4) {
+        const down = Math.min(1, pullT / 0.2);
+        const downEased = down * down * (3 - 2 * down);
+        const back = Math.max(0, pullT - 0.45);
+        pull = downEased * Math.exp(-back * 3.4);
+      }
+      leverArm.rotation.z = -0.6 + pull * 1.12 + Math.sin(t * 1.8) * 0.03 * (1 - pull);
+      leverHalo.material.opacity = 0.45 + pull * 0.45 + Math.sin(t * 3) * 0.12;
+      leverKnob.material.emissiveIntensity = 0.5 + pull * 1.1 + Math.sin(t * 3) * 0.15;
       chandelier.userData.light.intensity = 25 + Math.sin(t * 5.5) * 1.5;
       chandelier.userData.flames.forEach((f, i) => {
         f.scale.y = 0.9 + Math.sin(t * 9 + i) * 0.18;

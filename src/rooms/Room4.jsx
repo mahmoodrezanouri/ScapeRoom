@@ -58,11 +58,11 @@ export default function Room4({ team, send, lastEvent }) {
     };
   }, [press, clear, openPoem]);
 
-  const { progress, attempts } = team.run.room4;
+  const { progress, attempts, solved } = team.run.room4;
 
   return (
     <div className={`r3d-room ${shake ? 'flash-bad-3d' : ''}`}>
-      <Room3D room={4} state={{ progress, attempts }} onAction={onAction} frozen={showPoem || showHelp} apiRef={apiRef}>
+      <Room3D room={4} state={{ progress, attempts, solved }} onAction={onAction} frozen={showPoem || showHelp} apiRef={apiRef}>
         <div className="r3d-hud-top">
           <div className="r3d-room-badge">
             <span className="r3d-room-icon" aria-hidden="true">{ROOM.icon}</span>

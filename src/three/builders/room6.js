@@ -13,6 +13,7 @@ import {
 import { panelWoodTexture } from '../textures.js';
 import { ROOM6_FLASKS, ROOM6_CLUES } from '../../../shared/content.js';
 import { makeClueBoard, textPlane, halo } from './kit.js';
+import { playSfx } from '../../lib/sound.js';
 
 const ROOM = { w: 8, d: 7, h: 3.7 };
 
@@ -240,6 +241,7 @@ export function buildRoom6() {
   colliders.push({ min: { x: -3.6, z: 1.95 }, max: { x: -2.8, z: 2.75 } });
 
   const lastState = {};
+  let solvedPrev = false;
 
   return {
     group,
@@ -253,16 +255,24 @@ export function buildRoom6() {
     update(state, dt, t) {
       const flasks = state?.flasks || {};
       const solved = Boolean(state?.solved);
+      if (solved && !solvedPrev) {
+        solvedPrev = true;
+        setTimeout(() => playSfx('chime', { pos: [0, 1.3, -1.3] }), 120);
+      } else if (!solved) {
+        solvedPrev = false;
+      }
       for (const flask of ROOM6_FLASKS) {
         const entry = flaskObjs[flask.id];
         const on = solved || Boolean(flasks[flask.id]);
         const key = on ? 'on' : 'off';
         if (lastState[flask.id] !== key) {
+          const had = lastState[flask.id] !== undefined;
           lastState[flask.id] = key;
           entry.glow.visible = on;
           entry.liquidMat.emissiveIntensity = on ? 1.9 : 0.18;
           entry.liquid.scale.y = on ? 1.25 : 1;
           entry.liquid.position.y = on ? 0.17 : 0.14;
+          if (on && had) playSfx('pour', { pos: [0, 1.2, -1.2] });
         }
         if (on) entry.glow.material.opacity = 0.7 + Math.sin(t * 3 + flask.name.length) * 0.14;
       }

@@ -15,6 +15,8 @@ import { buildRoom11 } from './builders/room11.js';
 import { buildRoom12 } from './builders/room12.js';
 import { buildRoom13 } from './builders/room13.js';
 import { buildRoom14 } from './builders/room14.js';
+import { makeDustField } from './effects.js';
+import { footstep, playSfx, setListener, unlockAudio } from '../lib/sound.js';
 
 const BUILDERS = {
   1: buildRoom1,
@@ -35,6 +37,37 @@ const BUILDERS = {
 const PLAYER_H = 1.58;
 const PLAYER_R = 0.34;
 const SPEED = 3.1;
+
+/** تشخیص کیفیت تقریبی دستگاه برای فعال‌سازی بلوم و تراکم جلوه‌ها */
+function detectQuality(renderer) {
+  let params = null;
+  try {
+    params = new URLSearchParams(window.location.search);
+  } catch {
+    params = new URLSearchParams('');
+  }
+  const forced = params.get('bloom');
+  let rendererName = '';
+  try {
+    const gl = renderer.getContext();
+    const ext = gl.getExtension('WEBGL_debug_renderer_info');
+    rendererName = ext ? String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL)) : '';
+  } catch {
+    rendererName = '';
+  }
+  const software = /swiftshader|llvmpipe|software|basic render/i.test(rendererName);
+  const cores = navigator.hardwareConcurrency || 4;
+  const mem = navigator.deviceMemory || 4;
+  const lowEnd = software || cores <= 2 || mem <= 2;
+  const bloom = forced === '1' ? true : forced === '0' ? false : !lowEnd;
+  return {
+    bloom,
+    forced: forced === '1' || forced === '0',
+    lowEnd,
+    software,
+    rendererName,
+  };
+}
 
 export default function Room3D({ room, state, onAction, frozen = false, apiRef, children }) {
   const mountRef = useRef(null);
@@ -87,10 +120,59 @@ export default function Room3D({ room, state, onAction, frozen = false, apiRef, 
       const camera = new THREE.PerspectiveCamera(72, 1, 0.05, 60);
       camera.rotation.order = 'YXZ';
 
+      const quality = detectQuality(renderer);
+      unlockAudio();
+
       const builder = BUILDERS[room]?.();
       if (!builder) return;
       scene.add(builder.group);
       if (builder.fog) scene.fog = builder.fog;
+
+      // غبار معلق در نور اتاق
+      const dust = makeDustField({
+        bounds: builder.bounds,
+        height: builder.height || 3.8,
+        color: builder.dustColor || 0xffe7bf,
+        count: quality.lowEnd ? 55 : 120,
+      });
+      scene.add(dust.points);
+
+      // بلوم پس‌پردازش (فقط روی GPUهای توانمند؛ با ?bloom=0/1 قابل اجبار)
+      let postfx = null;
+      let postfxFailed = false;
+      let frameCount = 0;
+      let slowFrames = 0;
+      const publishRender = () => {
+        window.__ehRender = {
+          room,
+          getState: () => ({
+            bloom: Boolean(postfx),
+            bloomForced: quality.forced,
+            compose: postfx ? 'bloom' : 'direct',
+            dust: quality.lowEnd ? 55 : 120,
+            quality: quality.software ? 'software' : quality.rendererName || 'hardware',
+            models: window.__ehAssets?.models || null,
+          }),
+        };
+      };
+      publishRender();
+      if (quality.bloom) {
+        import('./postfx.js')
+          .then((m) => {
+            if (disposed || postfxFailed) return;
+            try {
+              postfx = m.createPostFX(renderer, scene, camera);
+              postfx.setSize(mount.clientWidth || 800, mount.clientHeight || 500);
+              publishRender();
+            } catch {
+              postfx = null;
+              postfxFailed = true;
+            }
+          })
+          .catch(() => {
+            postfxFailed = true;
+          });
+      }
 
       const ambient = new THREE.AmbientLight(builder.ambient?.color ?? 0x888888, builder.ambient?.intensity ?? 0.3);
       scene.add(ambient);
@@ -167,6 +249,7 @@ export default function Room3D({ room, state, onAction, frozen = false, apiRef, 
 
       const act = (hs) => {
         if (!hs || frozenRef.current) return;
+        playSfx('click');
         const fn = actionRef.current;
         if (typeof fn === 'function') fn(hs.type, hs.payload, hs.id);
         setMoved(true);
@@ -343,6 +426,7 @@ export default function Room3D({ room, state, onAction, frozen = false, apiRef, 
         renderer.setSize(w, h);
         camera.aspect = w / h;
         camera.updateProjectionMatrix();
+        postfx?.setSize(w, h);
       };
       resize();
       const ro = new ResizeObserver(resize);
@@ -352,6 +436,7 @@ export default function Room3D({ room, state, onAction, frozen = false, apiRef, 
       /* ── حلقهٔ رندر ── */
       let prevT = performance.now();
       let hoverCheckT = 0;
+      let stepDist = 0;
       const loop = () => {
         if (disposed) return;
         raf = requestAnimationFrame(loop);
@@ -359,6 +444,7 @@ export default function Room3D({ room, state, onAction, frozen = false, apiRef, 
         const dt = Math.min(0.05, (now - prevT) / 1000);
         prevT = now;
         const t = now / 1000;
+        frameCount += 1;
 
         // نگاه
         const sens = 0.0026;
@@ -393,9 +479,15 @@ export default function Room3D({ room, state, onAction, frozen = false, apiRef, 
             player.x = res.x;
             player.z = res.z;
             bobT += dt * n * 9;
+            stepDist += sp;
+            if (stepDist > 1.5) {
+              stepDist -= 1.5;
+              footstep(room, { speed: n, vol: 0.9 });
+            }
             if (!moved) setMoved(true);
           } else {
             bobT *= 0.9;
+            stepDist = 0;
           }
         }
 
@@ -411,6 +503,9 @@ export default function Room3D({ room, state, onAction, frozen = false, apiRef, 
         camera.position.set(player.x, PLAYER_H + bob + shakeY, player.z);
         camera.rotation.set(player.pitch + shakeX * 0.3, player.yaw, shakeX * 0.4);
 
+        // شنوندهٔ صدای مکانی همراه دوربین
+        setListener(player.x, PLAYER_H + bob, player.z, player.yaw, player.pitch);
+
         // هدف‌گیری
         hoverCheckT += dt;
         if (lockedNow && hoverCheckT > 0.06) {
@@ -419,8 +514,25 @@ export default function Room3D({ room, state, onAction, frozen = false, apiRef, 
         }
 
         builder.update?.(stateRef.current, dt, t);
+        dust.update(dt, t);
 
-        renderer.render(scene, camera);
+        // اگر بلوم روی دستگاه ضعیف کند شد، خودکار خاموش می‌شود
+        if (postfx && !quality.forced && frameCount > 70) {
+          if (dt > 0.036) slowFrames += 1;
+          else slowFrames = Math.max(0, slowFrames - 1);
+          if (slowFrames > 50) {
+            try {
+              postfx.dispose();
+            } catch {
+              // ignore
+            }
+            postfx = null;
+            publishRender();
+          }
+        }
+
+        if (postfx) postfx.render();
+        else renderer.render(scene, camera);
       };
       raf = requestAnimationFrame(loop);
       setReady(true);
@@ -429,6 +541,7 @@ export default function Room3D({ room, state, onAction, frozen = false, apiRef, 
       const api = {
         shake(power = 1) {
           shakePower = Math.min(3, shakePower + power);
+          playSfx('wrong');
         },
         unlock() {
           if (document.pointerLockElement === renderer.domElement) document.exitPointerLock();
@@ -449,6 +562,7 @@ export default function Room3D({ room, state, onAction, frozen = false, apiRef, 
 
       const disposeScene = () => {
         scene.traverse((o) => {
+          o.userData.__disposed = true;
           if (o.geometry) o.geometry.dispose();
           const mats = Array.isArray(o.material) ? o.material : [o.material];
           for (const m of mats) {
@@ -459,6 +573,12 @@ export default function Room3D({ room, state, onAction, frozen = false, apiRef, 
             m?.dispose?.();
           }
         });
+        try {
+          postfx?.dispose();
+        } catch {
+          // ignore
+        }
+        postfx = null;
         renderer?.dispose();
       };
       cleanups.push(disposeScene);
